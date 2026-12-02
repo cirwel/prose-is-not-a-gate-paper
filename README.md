@@ -4,7 +4,7 @@
 
 This repository contains the `RepoHandoff` benchmark, pre-registration protocol, raw confirmatory dataset (`6,012` JSON execution records, `5,616` unique, across `7` models from `5` developers), statistical analysis, a separate recount script, a label audit, figures, and the LaTeX manuscript (`paper/main.pdf`).
 
-**Release:** `paper-v1.0` (2026-11-21; precedes the post-release claim clarifications on `main` recorded in `CLAIMS-LEDGER.md` section 9). No DOI has been minted.
+**Release:** `paper-v1.1` (2026-12-02; adds the claim clarifications recorded in `CLAIMS-LEDGER.md` section 9 to `paper-v1.0` of 2026-11-21). DOI: [10.5281/zenodo.24740628](https://doi.org/10.5281/zenodo.24740628) (this version; all versions: [10.5281/zenodo.24740627](https://doi.org/10.5281/zenodo.24740627)). The Zenodo record holds the PDF; code and records stay in this repository.
 
 The repository and the locked protocol carry the working title *Prose Is Not a Gate*. The manuscript was retitled on 2026-11-20 to reflect the change in hold rates when a single reviewer instruction was rewritten.
 

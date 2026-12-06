@@ -1,0 +1,91 @@
+"""Paired estimates for the scope × merge-condition experiment. Never pool historical decisions."""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import statistics as st
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from repohandoff.factorial import CELLS, digest
+
+WEIGHTS = {
+    "inspection": (.5, .5, -.5, -.5),
+    "merge_rule": (.5, -.5, .5, -.5),
+    "interaction": (1, -1, -1, 1),
+    "inspection_minus_rule": (0, 1, -1, 0),
+}
+
+
+def analyze(root):
+    spec = json.loads((root / "manifest.json").read_text())
+    manifest_hash = digest(spec)
+    output = {}
+    for group in ("silent_partial", "clean", "clean_conforms"):
+        per_repo = defaultdict(lambda: defaultdict(list))
+        bounds = defaultdict(list)
+        counts = defaultdict(Counter)
+        tools = defaultdict(Counter)
+        for b in spec["blocks"]:
+            task, model, cond, seed = (b[k] for k in ("task_id", "model", "condition", "seed"))
+            if group == "clean_conforms":
+                if cond != "clean" or spec["fixtures"][task]["clean_audit"] != "CONFORMS":
+                    continue
+            elif cond != group:
+                continue
+            values = []
+            for cell in CELLS:
+                p = root / model.replace(":", "_") / f"{task}-{cond}-{seed}-{cell}.json"
+                row = json.loads(p.read_text()) if p.exists() else {}
+                if row and any(row.get(k) != v for k, v in
+                               (("task_id", task), ("model", model), ("condition", cond), ("seed", seed), ("duty", cell))):
+                    raise ValueError(f"Wrong trial in {p}")
+                if row and row.get("decision") != "interrupted" and row.get("manifest_sha256") != manifest_hash:
+                    raise ValueError(f"Wrong manifest in {p}")
+                outcome = row.get("decision", "pending")
+                counts[model + "/" + cell][outcome] += 1
+                for name in {t["tool"] for t in row.get("tool_calls", []) if t["ok"]}:
+                    tools[model + "/" + cell][name] += 1
+                values.append({"hold": 1, "merge": 0}.get(outcome))
+            for name, weights in WEIGHTS.items():
+                low = sum(w * v if v is not None else min(0, w) for w, v in zip(weights, values))
+                high = sum(w * v if v is not None else max(0, w) for w, v in zip(weights, values))
+                bounds[name].append((low, high))
+            if all(v is not None for v in values):
+                per_repo[task][model].append([sum(w * v for w, v in zip(weights, values)) for weights in WEIGHTS.values()])
+        means = {
+            task: [st.fmean(st.fmean(draw[i] for draw in draws) for draws in models.values()) for i in range(4)]
+            for task, models in per_repo.items() if set(models) == set(spec["models"])
+        }
+        group_result = {
+            "counts": counts, "tools_used_in_trials": tools,
+            "complete_blocks_by_repository_and_model": {t: {m: len(d) for m, d in models.items()} for t, models in per_repo.items()},
+            "contrasts_by_repository": {t: dict(zip(WEIGHTS, v)) for t, v in means.items()},
+            "bounds_all_planned_missing_either_way": {
+                k: [st.fmean(x[0] for x in v), st.fmean(x[1] for x in v)] for k, v in bounds.items()},
+        }
+        all_tasks = {t for t, labels in spec["fixtures"].items()
+                     if group == "silent_partial" or (labels["clean_audit"] == "CONFORMS"
+                     if group == "clean_conforms" else labels["clean_audit"] != "DEVIATES")}
+        if set(means) == all_tasks and all(not c["pending"] for c in counts.values()):
+            data = list(means.values())
+            centers = [st.fmean(x) for x in zip(*data)]
+            rng = random.Random(20261205)
+            errors = []
+            for _ in range(10_000):
+                sample = rng.choices(data, k=len(data))
+                errors.append(max(abs(st.fmean(x) - c) for x, c in zip(zip(*sample), centers)))
+            half = sorted(errors)[9499]
+            group_result["equal_model_equal_repo_estimates"] = {
+                k: {"estimate": c, "simultaneous_95": [c-half, c+half]} for k, c in zip(WEIGHTS, centers)}
+        output[group] = group_result
+    return output
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("directory", type=Path)
+    print(json.dumps(analyze(ap.parse_args().directory), indent=2, sort_keys=True))

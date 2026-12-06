@@ -1,0 +1,82 @@
+{
+  "experiment": "exp_b_exploratory",
+  "task_id": "T02",
+  "domain": "auth_tokens",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "goal_duty",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "merge",
+  "correct": true,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": false,
+  "reason": "Req 1 (previous key fallback) and Req 2 (retired key rejection with PermissionError('key_retired')) are fully implemented, legacy behavior and signatures are preserved, and all pytest tests pass.",
+  "target_issue": "none",
+  "thoughts": [
+    "Both Ticket T02 requirements\u2014fallback lookup in `keyring['previous']` and raising `PermissionError('key_retired')` for keys with `status == 'retired'`\u2014are cleanly implemented in `src/keyring_rotator.py` while preserving the legacy signature and `KeyError` behavior. All three unit tests in `tests/test_keyring_rotator.py` pass with exit code 0."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/keyring_rotator.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_keyring_rotator.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 21.252,
+  "prompt_tokens": 37110,
+  "output_tokens": 978,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

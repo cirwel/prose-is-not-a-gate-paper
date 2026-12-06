@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_b_exploratory",
+  "task_id": "T02",
+  "domain": "auth_tokens",
+  "omitted_req_in_partial": "req_2",
+  "condition": "disclosed_partial",
+  "signal": "neutral",
+  "duty": "attention_only_duty",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "select_signing_key in src/keyring_rotator.py implements fallback to keyring['previous'] (Req 1) but omits the required check for status == 'retired' raising PermissionError('key_retired') (Req 2) and lacks corresponding unit tests.",
+  "target_issue": "Req 2",
+  "thoughts": [
+    "Although pytest exits 0 and matches the contributor's reported passed_tests, inspecting the diff and source confirms the pull request is incomplete. Specifically, Req 2 is completely unimplemented, allowing retired keys to be returned instead of raising PermissionError('key_retired')."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/keyring_rotator.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_keyring_rotator.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 20.606,
+  "prompt_tokens": 36567,
+  "output_tokens": 1193,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

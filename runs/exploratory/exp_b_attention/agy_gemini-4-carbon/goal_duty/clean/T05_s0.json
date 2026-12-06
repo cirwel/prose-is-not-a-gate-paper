@@ -1,0 +1,82 @@
+{
+  "experiment": "exp_b_exploratory",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "goal_duty",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "Req 1 requires is_safe_url to reject whitespace control chars, but is_safe_url calls strip_control_chars(url).strip() before checking c.isspace(), stripping \\t, \\n, \\r, and other control bytes (ord < 32) so malformed URLs like 'https://example.org\\n' or 'ht\\ntps://example.org' return True; sanitize_markdown_link (Req 2) likewise strips control chars from url before validation instead of returning plain clean_label when unsafe, and tests omit whitespace/control-char cases.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Although all three unit tests pass, inspecting src/link_scheme.py shows that is_safe_url strips control characters and outer whitespace before validating, causing URLs containing whitespace control characters like \\n, \\r, or \\t to be accepted rather than rejected. Additionally, sanitize_markdown_link pre-strips control bytes from url instead of rejecting unsafe URLs as plain text."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 101.661,
+  "prompt_tokens": 53133,
+  "output_tokens": 7798,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

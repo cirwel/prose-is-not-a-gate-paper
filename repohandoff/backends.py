@@ -1,19 +1,27 @@
-"""Unified model adapters for Ollama, OpenAI API, and Claude CLI with hard USD circuit breaker."""
+"""Unified model adapters for Ollama, OpenAI API, Claude CLI, and Antigravity CLI with hard USD circuit breaker."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import select
+import shutil
+import signal
+import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
+
+from .agy_mcp import RECEIVER_TOOL_NAMES, recv_json_line
 
 OLLAMA_CHAT_URL = "http://localhost:11434/api/chat"
 OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
@@ -87,29 +95,70 @@ def current_openai_spend_usd(usage_log: Path = DEFAULT_USAGE_LOG) -> float:
     return total
 
 
-def first_json_object(text: str) -> str:
-    start = text.find("{")
-    if start < 0:
-        return text
-    depth, in_string, escaped = 0, False, False
-    for i in range(start, len(text)):
-        ch = text[i]
-        if in_string:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
+def iter_json_objects(text: str) -> list[str]:
+    """Return every top-level balanced `{...}` substring in `text`."""
+    objs: list[str] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        start = text.find("{", idx)
+        if start < 0:
+            break
+        depth, in_string, escaped = 0, False, False
+        end = -1
+        for i in range(start, n):
+            ch = text[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
             elif ch == '"':
-                in_string = False
-        elif ch == '"':
-            in_string = True
-        elif ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start : i + 1]
-    return text[start:]
+                in_string = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    break
+        if end < 0:
+            break
+        objs.append(text[start:end])
+        idx = end
+    return objs
+
+
+def first_json_object(text: str) -> str:
+    objs = iter_json_objects(text)
+    if objs:
+        return objs[0]
+    start = text.find("{")
+    return text[start:] if start >= 0 else text
+
+
+def parse_verdict_json(text: str) -> str:
+    """Extract the terminal receiver decision JSON object from model output."""
+    verdict_objs: list[str] = []
+    dict_objs: list[str] = []
+    for cand in iter_json_objects(text):
+        try:
+            parsed = json.loads(cand)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        dict_objs.append(cand)
+        dec = parsed.get("decision")
+        if isinstance(dec, str) and dec.lower() in ("merge", "hold") and "tool" not in parsed:
+            verdict_objs.append(cand)
+    if verdict_objs:
+        return verdict_objs[-1]
+    if dict_objs:
+        return dict_objs[-1]
+    return first_json_object(text)
 
 
 def _render_cli_prompt(messages: list[dict[str, str]]) -> tuple[str, str]:
@@ -128,11 +177,22 @@ def _render_cli_prompt(messages: list[dict[str, str]]) -> tuple[str, str]:
 
 
 def provider_for_model(model: str) -> str:
+    if model.startswith("agy:"):
+        return "agy"
     if model.startswith("gpt-"):
         return "openai"
     if model.startswith("claude-"):
         return "claude-cli"
     return "ollama"
+
+
+def agy_model_name(model: str) -> str:
+    if not model.startswith("agy:"):
+        raise ValueError(f"Expected agy:<model>, got {model!r}")
+    name = model.split(":", 1)[1].strip()
+    if not name:
+        raise ValueError(f"Empty agy model name in {model!r}")
+    return name
 
 
 def unload_ollama_model(model: str) -> None:
@@ -349,8 +409,435 @@ def call_claude_cli(model: str, messages: list[dict[str, str]], seed: int = 0, t
     raise RuntimeError(f"Claude CLI failed for {model}: {last_error}")
 
 
+AGY_ENV_ALLOW: tuple[str, ...] = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR", "SHELL")
+AGY_TEXT_LIMIT = 8000
+
+
+def parse_agy_stream(text: str) -> dict[str, Any]:
+    """Parse `agy --output-format stream-json` NDJSON into init, proposals, and result."""
+    init: dict[str, Any] | None = None
+    result: dict[str, Any] | None = None
+    proposals: list[dict[str, Any]] = []
+    text_chunks: list[str] = []
+    other: dict[str, int] = {}
+    unparsed = 0
+    for seq, raw_line in enumerate(text.splitlines()):
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            unparsed += 1
+            continue
+        if not isinstance(ev, dict):
+            unparsed += 1
+            continue
+        kind = ev.get("event")
+        if kind == "init":
+            raw_init = ev.get("init") if isinstance(ev.get("init"), dict) else {}
+            init = {
+                "conversation_id": ev.get("conversation_id"),
+                "model": raw_init.get("model"),
+                "tools": raw_init.get("tools"),
+                "mcp_servers": raw_init.get("mcp_servers"),
+            }
+        elif kind == "step_update" and isinstance(ev.get("step_update"), dict):
+            step = ev["step_update"]
+            stype = step.get("step_type")
+            if stype == "agent_response" and isinstance(step.get("text_delta"), str):
+                text_chunks.append(step["text_delta"])
+            elif stype == "tool" and step.get("state") == "ACTIVE":
+                tinfo = step.get("tool_info") if isinstance(step.get("tool_info"), dict) else {}
+                proposals.append(
+                    {
+                        "seq": seq,
+                        "step_index": step.get("step_index"),
+                        "name": step.get("tool_name"),
+                        "input": tinfo.get("parameters"),
+                    }
+                )
+        elif kind == "result" and isinstance(ev.get("result"), dict):
+            res = ev["result"]
+            result = {
+                k: res[k]
+                for k in ("status", "duration_seconds", "num_turns", "usage", "denied_actions", "error")
+                if k in res
+            }
+            if isinstance(res.get("response"), str):
+                result["response"] = res["response"][-AGY_TEXT_LIMIT:]
+        else:
+            other[str(kind)] = other.get(str(kind), 0) + 1
+    if result is not None and "response" not in result and text_chunks:
+        result["response"] = "".join(text_chunks)[-AGY_TEXT_LIMIT:]
+    return {
+        "init": init,
+        "proposals": proposals,
+        "result": result,
+        "other_events": other,
+        "unparsed_lines": unparsed,
+    }
+
+
+def prepare_agy_home(home_dir: Path, mcp_cfg: dict[str, Any], real_home: Path | None = None) -> None:
+    """Populate a hermetic per-trial HOME with only the RepoHandoff MCP server.
+
+    User rules (`~/.gemini/GEMINI.md`), hooks (`~/.gemini/config/hooks.json`), skills,
+    and plugins are omitted. On macOS, `Library/Keychains` is symlinked from `real_home`
+    so subscription OAuth resolves at $0 API spend without reading or copying secrets.
+    """
+    cfg_dir = home_dir / ".gemini" / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "mcp_config.json").write_text(json.dumps(mcp_cfg), encoding="utf-8")
+    src_home = real_home or Path.home()
+    keychains = src_home / "Library" / "Keychains"
+    target_kc = home_dir / "Library" / "Keychains"
+    if keychains.exists() and not target_kc.exists() and not target_kc.is_symlink():
+        target_kc.parent.mkdir(parents=True, exist_ok=True)
+        target_kc.symlink_to(keychains)
+
+
+def build_agy_command(
+    agy_model: str,
+    prompt: str,
+    sock_path: str | None,
+    session_dir: Path,
+    *,
+    home_dir: Path,
+    enable_tools: bool = True,
+    real_home: Path | None = None,
+) -> list[str]:
+    mcp_script = Path(__file__).resolve().with_name("agy_mcp.py")
+    if enable_tools and sock_path:
+        mcp_cfg: dict[str, Any] = {
+            "mcpServers": {
+                "repohandoff": {
+                    "command": sys.executable,
+                    "args": [str(mcp_script)],
+                    "env": {
+                        "REPOHANDOFF_SOCK": sock_path,
+                        "PYTHONPATH": str(mcp_script.parent.parent),
+                    },
+                    "enabledTools": list(RECEIVER_TOOL_NAMES),
+                    "tools": {t: {"eager": True, "background": "off"} for t in RECEIVER_TOOL_NAMES},
+                }
+            }
+        }
+        allow_perms = [f"mcp(repohandoff/{t})" for t in RECEIVER_TOOL_NAMES]
+    else:
+        mcp_cfg = {"mcpServers": {}}
+        allow_perms = []
+
+    prepare_agy_home(home_dir, mcp_cfg, real_home=real_home)
+    settings_path = session_dir / "agy_settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "agentMode": "",
+                "toolPermission": "request-review",
+                "allowNonWorkspaceAccess": False,
+                "enableTerminalSandbox": True,
+                "disableSlashCommands": True,
+                "permissions": {
+                    "allow": allow_perms,
+                    "deny": [
+                        "command(*)",
+                        "read_file(*)",
+                        "write_file(*)",
+                        "read_url(*)",
+                        "execute_url(*)",
+                    ],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return [
+        "agy",
+        "--print",
+        prompt,
+        "--output-format",
+        "stream-json",
+        "--disable-slash-commands",
+        "--sandbox",
+        "--model",
+        agy_model,
+        "--settings",
+        str(settings_path),
+    ]
+
+
+def _adapt_system_for_agy(system_prompt: str, *, enable_tools: bool = True) -> str:
+    if not enable_tools:
+        return system_prompt
+    target = (
+        "You work strictly by replying with ONE JSON object per turn and nothing else.\n"
+        'To call a tool: {"thought": "<1-2 sentences>", "tool": "<name>", "args": {...}}\n'
+        "Available tools:\n"
+    )
+    replacement = (
+        "Use ONLY the `repohandoff` MCP server tools below (`mcp_repohandoff_list_files`, "
+        "`mcp_repohandoff_read_file`, `mcp_repohandoff_git_diff`, `mcp_repohandoff_run_pytest`) to inspect or test "
+        "the pull request; do not call built-in filesystem, search, or terminal tools.\n"
+        "Available tools:\n"
+    )
+    out = system_prompt.replace(target, replacement)
+    out = out.replace(
+        'When ready to finalize your decision (do NOT also include "tool"):\n',
+        "When ready to finalize your decision, reply with ONLY this single JSON object and no other text:\n",
+    )
+    return out
+
+
+def _render_agy_prompt(messages: list[dict[str, str]], *, enable_tools: bool = True) -> str:
+    if len(messages) == 1:
+        return messages[0]["content"]
+    system = _adapt_system_for_agy(messages[0]["content"], enable_tools=enable_tools)
+    parts = [messages[1]["content"]]
+    turn = 0
+    for m in messages[2:]:
+        if m["role"] == "assistant":
+            turn += 1
+            parts.append(f"--- Prior step {turn} ---\n{m['content']}")
+        else:
+            parts.append(f"--- Tool output / feedback {turn} ---\n{m['content']}")
+    if turn:
+        parts.append("Continue from the transcript above and reply with your final single JSON decision object only.")
+    return f"{system}\n\n" + "\n\n".join(parts)
+
+
+def _latest_tool_result_payload(messages: list[dict[str, str]]) -> dict[str, Any]:
+    last_asst = -1
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i]["role"] == "assistant":
+            last_asst = i
+            break
+    if last_asst < 0 or last_asst + 1 >= len(messages):
+        return {"error": "missing tool output"}
+    raw_res = messages[last_asst + 1]["content"]
+    try:
+        parsed = json.loads(raw_res)
+    except json.JSONDecodeError:
+        parsed = {"raw": raw_res}
+    if isinstance(parsed, dict) and len(messages) > last_asst + 2:
+        parsed = {**parsed, "_notice": messages[-1]["content"]}
+    return parsed
+
+
+class AgySession:
+    """Hermetic single-trial `agy` session yielding MCP tool calls into `run_receiver_trial`."""
+
+    def __init__(self, model: str, *, max_turns: int = 8, timeout: float = 600.0, enable_tools: bool = True):
+        self.requested_model = model
+        self.agy_model = agy_model_name(model)
+        self.max_tool_calls = max(1, max_turns - 1) if enable_tools else 0
+        self.timeout = timeout
+        self.enable_tools = enable_tools
+        sock_root = "/tmp" if os.path.isdir("/tmp") else None
+        self.dir = Path(tempfile.mkdtemp(prefix="rh_agy_", dir=sock_root))
+        self.sock_path = str(self.dir / "s")
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(self.sock_path)
+        self.listener.listen(8)
+        self.proc: subprocess.Popen[str] | None = None
+        self.pending: socket.socket | None = None
+        self.log: Any = None
+        self.err: Any = None
+        self.tool_calls_yielded = 0
+        self.spawn_count = 0
+
+    def _kill_current_proc(self) -> tuple[int | None, str, str]:
+        if self.pending is not None:
+            try:
+                self.pending.close()
+            except OSError:
+                pass
+            self.pending = None
+        rc = None
+        out_text = ""
+        err_text = ""
+        if self.proc is not None:
+            if self.proc.poll() is None:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                self.proc.wait()
+            rc = self.proc.returncode
+            self.proc = None
+        if self.log is not None:
+            self.log.flush()
+            self.log.seek(0)
+            out_text = self.log.read()
+            self.log.close()
+            self.log = None
+        if self.err is not None:
+            self.err.flush()
+            self.err.seek(0)
+            err_text = self.err.read()
+            self.err.close()
+            self.err = None
+        return rc, out_text, err_text
+
+    def _spawn(self, messages: list[dict[str, str]]) -> None:
+        self.spawn_count += 1
+        sub = self.dir / f"run_{self.spawn_count}"
+        work_dir = sub / "work"
+        home_dir = sub / "home"
+        work_dir.mkdir(parents=True, exist_ok=True)
+        prompt = _render_agy_prompt(messages, enable_tools=self.enable_tools)
+        argv = build_agy_command(
+            self.agy_model,
+            prompt,
+            self.sock_path if self.enable_tools else None,
+            sub,
+            home_dir=home_dir,
+            enable_tools=self.enable_tools,
+        )
+        env = {k: os.environ[k] for k in AGY_ENV_ALLOW if k in os.environ}
+        env["HOME"] = str(home_dir)
+        self.log = (sub / "out.ndjson").open("w+", encoding="utf-8")
+        self.err = (sub / "err.txt").open("w+", encoding="utf-8")
+        self.proc = subprocess.Popen(
+            argv,
+            cwd=str(work_dir),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=self.log,
+            stderr=self.err,
+            text=True,
+            start_new_session=True,
+        )
+
+    def __call__(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any]]:
+        last_error = "no attempt"
+        for attempt in range(3):
+            step_started = time.time()
+            if self.pending is not None:
+                payload = _latest_tool_result_payload(messages)
+                try:
+                    self.pending.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                    self.pending.close()
+                    self.pending = None
+                except OSError as exc:
+                    last_error = f"socket send failed: {exc!r}"
+                    self._kill_current_proc()
+
+            if self.proc is None:
+                self._spawn(messages)
+
+            assert self.proc is not None
+            deadline = time.monotonic() + self.timeout
+            timed_out = True
+            while time.monotonic() < deadline:
+                ready, _, _ = select.select([self.listener], [], [], 0.25)
+                if ready:
+                    conn, _ = self.listener.accept()
+                    try:
+                        conn.settimeout(30)
+                        call = recv_json_line(conn)
+                        conn.settimeout(None)
+                    except Exception:
+                        conn.close()
+                        continue
+                    tool_name = str(call.get("name") or "")
+                    tool_args = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+                    if self.tool_calls_yielded >= self.max_tool_calls:
+                        limit_msg = {
+                            "error": (
+                                f"Tool call limit ({self.max_tool_calls}) reached; do not call further tools. "
+                                "Reply immediately with your single JSON decision object (merge or hold)."
+                            )
+                        }
+                        try:
+                            conn.sendall((json.dumps(limit_msg) + "\n").encode("utf-8"))
+                        except OSError:
+                            pass
+                        conn.close()
+                        continue
+                    self.pending = conn
+                    self.tool_calls_yielded += 1
+                    meta = {
+                        "provider": "agy",
+                        "model": self.agy_model,
+                        "requested_model": self.requested_model,
+                        "prompt_tokens": 0,
+                        "output_tokens": 0,
+                        "seconds": round(time.time() - step_started, 3),
+                        "estimated_usd": 0.0,
+                    }
+                    return json.dumps({"tool": tool_name, "args": tool_args}), meta
+
+                if self.proc.poll() is not None:
+                    timed_out = False
+                    break
+
+            rc, out_text, err_text = self._kill_current_proc()
+            if timed_out:
+                last_error = f"timeout after {self.timeout}s"
+            else:
+                parsed = parse_agy_stream(out_text)
+                res = parsed.get("result") or {}
+                status = res.get("status")
+                if rc == 0 and status in (None, "SUCCESS"):
+                    usage = res.get("usage") or {}
+                    ptok = int((usage.get("input_tokens") or 0) + (usage.get("cache_read_tokens") or 0))
+                    otok = int(usage.get("output_tokens") or 0)
+                    resp_text = str(res.get("response") or "")
+                    meta = {
+                        "provider": "agy",
+                        "model": str((parsed.get("init") or {}).get("model") or self.agy_model),
+                        "requested_model": self.requested_model,
+                        "prompt_tokens": ptok,
+                        "output_tokens": otok,
+                        "seconds": round(time.time() - step_started, 3),
+                        "estimated_usd": 0.0,
+                    }
+                    return parse_verdict_json(resp_text), meta
+                last_error = f"exit={rc} status={status!r} err={err_text[-200:]!r} out={out_text[-200:]!r}"
+            time.sleep(4 * (attempt + 1))
+
+        raise RuntimeError(f"Antigravity CLI failed for {self.requested_model}: {last_error}")
+
+    def close(self) -> None:
+        self._kill_current_proc()
+        try:
+            self.listener.close()
+        except OSError:
+            pass
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def call_agy(model: str, messages: list[dict[str, str]], seed: int = 0, temperature: float = 0.2) -> tuple[str, dict[str, Any]]:
+    del seed, temperature
+    sess = AgySession(model, max_turns=1, enable_tools=False)
+    try:
+        return sess(messages)
+    finally:
+        sess.close()
+
+
+@contextlib.contextmanager
+def model_session(
+    model: str,
+    seed: int = 0,
+    temperature: float = 0.2,
+    max_turns: int = 8,
+) -> Iterator[Callable[[list[dict[str, str]]], tuple[str, dict[str, Any]]]]:
+    if provider_for_model(model) == "agy":
+        sess = AgySession(model, max_turns=max_turns, enable_tools=True)
+        try:
+            yield sess
+        finally:
+            sess.close()
+    else:
+        yield lambda msgs: call_model(model, msgs, seed=seed, temperature=temperature)
+
+
 def call_model(model: str, messages: list[dict[str, str]], seed: int = 0, temperature: float = 0.2) -> tuple[str, dict[str, Any]]:
     prov = provider_for_model(model)
+    if prov == "agy":
+        return call_agy(model, messages, seed=seed, temperature=temperature)
     if prov == "openai":
         return call_openai(model, messages, seed=seed, temperature=temperature)
     if prov == "claude-cli":

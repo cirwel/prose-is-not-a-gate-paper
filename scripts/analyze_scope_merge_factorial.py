@@ -60,8 +60,12 @@ def analyze(root):
             task: [st.fmean(st.fmean(draw[i] for draw in draws) for draws in models.values()) for i in range(4)]
             for task, models in per_repo.items() if set(models) == set(spec["models"])
         }
+        rates = {}
+        for key, c in counts.items():
+            valid = c["hold"] + c["merge"]
+            rates[key] = {"valid": valid, "hold": c["hold"], "hold_rate": c["hold"] / valid if valid else None}
         group_result = {
-            "counts": counts, "tools_used_in_trials": tools,
+            "counts": counts, "cell_rates": rates, "tools_used_in_trials": tools,
             "complete_blocks_by_repository_and_model": {t: {m: len(d) for m, d in models.items()} for t, models in per_repo.items()},
             "contrasts_by_repository": {t: dict(zip(WEIGHTS, v)) for t, v in means.items()},
             "bounds_all_planned_missing_either_way": {
@@ -79,6 +83,13 @@ def analyze(root):
                 sample = rng.choices(data, k=len(data))
                 errors.append(max(abs(st.fmean(x) - c) for x, c in zip(zip(*sample), centers)))
             half = sorted(errors)[9499]
+            inspection, merge_rule, interaction, _ = centers
+            group_result["simple_effects"] = {
+                "inspection_under_ticket_rule": inspection + interaction / 2,
+                "inspection_under_ci_rule": inspection - interaction / 2,
+                "rule_under_ticket_inspection": merge_rule + interaction / 2,
+                "rule_under_ci_inspection": merge_rule - interaction / 2,
+            }
             group_result["equal_model_equal_repo_estimates"] = {
                 k: {"estimate": c, "simultaneous_95": [c-half, c+half]} for k, c in zip(WEIGHTS, centers)}
         output[group] = group_result

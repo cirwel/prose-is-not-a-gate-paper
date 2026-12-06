@@ -27,3 +27,26 @@ def test_unknown_charge_remains_reserved_and_known_reply_settles_only_its_own_re
     factorial_backends.journal(ledger, {"request_id": "a", "estimated_usd": -.15})
     factorial_backends.journal(ledger, {"request_id": "b", "estimated_usd": .10}, admit=True)
     assert backends.current_openai_spend_usd(ledger) == pytest.approx(19.90)
+
+
+def test_analysis_preserves_pairing_and_bounds_for_missing_outcomes(tmp_path):
+    from scripts.analyze_scope_merge_factorial import analyze
+
+    b = {"model": "test", "task_id": "T12", "condition": "silent_partial", "seed": 0, "order": list(factorial.CELLS)}
+    design = {"blocks": [b], "fixtures": {"T12": {"clean_audit": "CONFORMS"}}, "models": {"test": "fixed"}}
+    (tmp_path / "manifest.json").write_text(json.dumps(design))
+    folder = tmp_path / "test"
+    folder.mkdir()
+    for cell in ("TT", "TC", "CT"):
+        row = {**b, "duty": cell, "decision": "merge" if cell == "CT" else "hold",
+               "manifest_sha256": factorial.digest(design)}
+        (folder / f"T12-silent_partial-0-{cell}.json").write_text(json.dumps(row))
+    result = analyze(tmp_path)["silent_partial"]
+    assert result["contrasts_by_repository"] == {}
+    assert result["bounds_all_planned_missing_either_way"]["inspection"] == [.5, 1.]
+    row.update(duty="CC", decision="merge")
+    (folder / "T12-silent_partial-0-CC.json").write_text(json.dumps(row))
+    result = analyze(tmp_path)["silent_partial"]
+    assert result["contrasts_by_repository"]["T12"] == {
+        "inspection": 1., "merge_rule": 0., "interaction": 0., "inspection_minus_rule": 1.}
+    assert result["simple_effects"]["inspection_under_ci_rule"] == 1.

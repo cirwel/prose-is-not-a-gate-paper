@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -43,6 +44,10 @@ _EMPTY_DIR = Path(tempfile.mkdtemp(prefix="rh_cli_"))
 
 class BudgetExceededError(RuntimeError):
     """Raised when cumulative OpenAI spend reaches MAX_OPENAI_USD."""
+
+
+class AgyAuthError(RuntimeError):
+    """Raised when headless Antigravity CLI silent OAuth fails or attempts browser launch."""
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -411,6 +416,68 @@ def call_claude_cli(model: str, messages: list[dict[str, str]], seed: int = 0, t
 
 AGY_ENV_ALLOW: tuple[str, ...] = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR", "SHELL")
 AGY_TEXT_LIMIT = 8000
+AGY_AUTH_LOCK_PATH = Path(f"/tmp/unitares-agy-keyring-auth-{os.getuid()}.lock")
+AGY_AUTH_POLL_INTERVAL = 0.05
+AGY_AUTH_POLL_TIMEOUT = 20.0
+AGY_SILENT_AUTH_OK_MARKER = "Print mode: silent auth succeeded"
+AGY_SILENT_AUTH_FAIL_MARKER = "Print mode: silent auth failed"
+AGY_AUTH_FAILURE_MARKERS: tuple[str, ...] = (
+    "Authentication required",
+    "authentication failed or timed out",
+    "not logged into Antigravity",
+    "AGY_HEADLESS_BROWSER_BLOCKED",
+)
+_NO_BROWSER_SCRIPT = '#!/bin/sh\necho "AGY_HEADLESS_BROWSER_BLOCKED" >&2\nexit 1\n'
+_AGY_AUTH_THREAD_LOCK = threading.Lock()
+
+
+def _read_agy_cli_logs(home_dir: Path) -> str:
+    log_dir = home_dir / ".gemini" / "antigravity-cli" / "log"
+    if not log_dir.is_dir():
+        return ""
+    parts: list[str] = []
+    for log_file in sorted(log_dir.glob("cli-*.log")):
+        with contextlib.suppress(OSError):
+            parts.append(log_file.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(parts)
+
+
+def _find_agy_auth_failure(*texts: str) -> str | None:
+    for text in texts:
+        if not text:
+            continue
+        for marker in AGY_AUTH_FAILURE_MARKERS:
+            if marker in text:
+                return marker
+    return None
+
+
+def _prepare_no_browser_bin(session_dir: Path) -> Path:
+    no_browser_bin = session_dir / "no_browser_bin"
+    no_browser_bin.mkdir(parents=True, exist_ok=True)
+    for cmd_name in ("open", "xdg-open"):
+        stub = no_browser_bin / cmd_name
+        stub.write_text(_NO_BROWSER_SCRIPT, encoding="utf-8")
+        stub.chmod(0o755)
+    return no_browser_bin
+
+
+@contextlib.contextmanager
+def _agy_auth_lock(lock_path: Path | None = None) -> Iterator[None]:
+    target = lock_path or AGY_AUTH_LOCK_PATH
+    with _AGY_AUTH_THREAD_LOCK:
+        fd = os.open(str(target), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            with contextlib.suppress(OSError):
+                os.fchmod(fd, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                with contextlib.suppress(OSError):
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def parse_agy_stream(text: str) -> dict[str, Any]:
@@ -490,6 +557,8 @@ def prepare_agy_home(home_dir: Path, mcp_cfg: dict[str, Any], real_home: Path | 
     cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "mcp_config.json").write_text(json.dumps(mcp_cfg), encoding="utf-8")
     src_home = real_home or Path.home()
+    if home_dir.resolve() == src_home.resolve():
+        raise ValueError(f"Refusing to use real HOME {src_home} as isolated agy HOME")
     keychains = src_home / "Library" / "Keychains"
     target_kc = home_dir / "Library" / "Keychains"
     if keychains.exists() and not target_kc.exists() and not target_kc.is_symlink():
@@ -627,12 +696,25 @@ def _latest_tool_result_payload(messages: list[dict[str, str]]) -> dict[str, Any
 class AgySession:
     """Hermetic single-trial `agy` session yielding MCP tool calls into `run_receiver_trial`."""
 
-    def __init__(self, model: str, *, max_turns: int = 8, timeout: float = 600.0, enable_tools: bool = True):
+    def __init__(
+        self,
+        model: str,
+        *,
+        max_turns: int = 8,
+        timeout: float = 600.0,
+        enable_tools: bool = True,
+        auth_timeout: float = AGY_AUTH_POLL_TIMEOUT,
+        auth_poll_interval: float = AGY_AUTH_POLL_INTERVAL,
+        max_retries: int = 3,
+    ):
         self.requested_model = model
         self.agy_model = agy_model_name(model)
         self.max_tool_calls = max(1, max_turns - 1) if enable_tools else 0
         self.timeout = timeout
         self.enable_tools = enable_tools
+        self.auth_timeout = auth_timeout
+        self.auth_poll_interval = auth_poll_interval
+        self.max_retries = max(1, max_retries)
         sock_root = "/tmp" if os.path.isdir("/tmp") else None
         self.dir = Path(tempfile.mkdtemp(prefix="rh_agy_", dir=sock_root))
         self.sock_path = str(self.dir / "s")
@@ -685,6 +767,7 @@ class AgySession:
         work_dir = sub / "work"
         home_dir = sub / "home"
         work_dir.mkdir(parents=True, exist_ok=True)
+        no_browser_bin = _prepare_no_browser_bin(sub)
         prompt = _render_agy_prompt(messages, enable_tools=self.enable_tools)
         argv = build_agy_command(
             self.agy_model,
@@ -696,22 +779,59 @@ class AgySession:
         )
         env = {k: os.environ[k] for k in AGY_ENV_ALLOW if k in os.environ}
         env["HOME"] = str(home_dir)
+        orig_path = env.get("PATH", "")
+        env["PATH"] = f"{no_browser_bin}{os.pathsep}{orig_path}" if orig_path else str(no_browser_bin)
+        env["SSH_CONNECTION"] = "127.0.0.1 0 127.0.0.1 22"
+        err_path = sub / "err.txt"
         self.log = (sub / "out.ndjson").open("w+", encoding="utf-8")
-        self.err = (sub / "err.txt").open("w+", encoding="utf-8")
-        self.proc = subprocess.Popen(
-            argv,
-            cwd=str(work_dir),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=self.log,
-            stderr=self.err,
-            text=True,
-            start_new_session=True,
-        )
+        self.err = err_path.open("w+", encoding="utf-8")
+        try:
+            with _agy_auth_lock():
+                self.proc = subprocess.Popen(
+                    argv,
+                    cwd=str(work_dir),
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=self.log,
+                    stderr=self.err,
+                    text=True,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+                auth_deadline = time.monotonic() + self.auth_timeout
+                while True:
+                    exited = self.proc.poll() is not None
+                    cli_logs = _read_agy_cli_logs(home_dir)
+                    err_now = ""
+                    with contextlib.suppress(OSError):
+                        err_now = err_path.read_text(encoding="utf-8", errors="replace")
+                    bad_err_marker = _find_agy_auth_failure(err_now)
+                    if AGY_SILENT_AUTH_FAIL_MARKER in cli_logs or bad_err_marker is not None:
+                        matched = bad_err_marker or AGY_SILENT_AUTH_FAIL_MARKER
+                        rc, _, err_final = self._kill_current_proc()
+                        raise AgyAuthError(
+                            f"Antigravity headless auth failed for {self.requested_model}: "
+                            f"matched {matched!r} (rc={rc}, err={err_final[-300:]!r})"
+                        )
+                    if AGY_SILENT_AUTH_OK_MARKER in cli_logs:
+                        break
+                    if exited:
+                        break
+                    if self.enable_tools:
+                        ready, _, _ = select.select([self.listener], [], [], 0.0)
+                        if ready:
+                            break
+                    remaining = auth_deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    time.sleep(min(self.auth_poll_interval, remaining))
+        except Exception:
+            self._kill_current_proc()
+            raise
 
     def __call__(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any]]:
         last_error = "no attempt"
-        for attempt in range(3):
+        for attempt in range(self.max_retries):
             step_started = time.time()
             if self.pending is not None:
                 payload = _latest_tool_result_payload(messages)
@@ -772,7 +892,17 @@ class AgySession:
                     timed_out = False
                     break
 
+            sub_dir = self.dir / f"run_{self.spawn_count}"
             rc, out_text, err_text = self._kill_current_proc()
+            cli_logs = _read_agy_cli_logs(sub_dir / "home")
+            bad_marker = _find_agy_auth_failure(err_text, out_text)
+            if bad_marker is None and AGY_SILENT_AUTH_FAIL_MARKER in cli_logs:
+                bad_marker = AGY_SILENT_AUTH_FAIL_MARKER
+            if bad_marker is not None:
+                raise AgyAuthError(
+                    f"Antigravity headless auth failed for {self.requested_model}: "
+                    f"matched {bad_marker!r} (exit={rc}, err={err_text[-300:]!r}, out={out_text[-300:]!r})"
+                )
             if timed_out:
                 last_error = f"timeout after {self.timeout}s"
             else:
@@ -806,6 +936,42 @@ class AgySession:
         except OSError:
             pass
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def verify_agy_silent_auth(model: str) -> dict[str, Any]:
+    """Run one isolated-HOME preflight check and fail fast if headless silent auth does not succeed cleanly."""
+    sess = AgySession(model, max_turns=1, timeout=90.0, enable_tools=False, max_retries=1)
+    try:
+        try:
+            reply, meta = sess([{"role": "user", "content": 'Reply with ONLY {"ok": true} and nothing else.'}])
+        except AgyAuthError:
+            raise
+        except Exception as exc:
+            raise AgyAuthError(f"Antigravity silent-auth preflight failed for {model}: {exc}") from exc
+        sub_dir = sess.dir / f"run_{sess.spawn_count}"
+        err_path = sub_dir / "err.txt"
+        err_text = err_path.read_text(encoding="utf-8", errors="replace") if err_path.is_file() else ""
+        cli_logs = _read_agy_cli_logs(sub_dir / "home")
+        bad_marker = _find_agy_auth_failure(err_text, reply)
+        if bad_marker is None and AGY_SILENT_AUTH_FAIL_MARKER in cli_logs:
+            bad_marker = AGY_SILENT_AUTH_FAIL_MARKER
+        if bad_marker is not None:
+            raise AgyAuthError(f"Antigravity silent-auth preflight matched {bad_marker!r} for {model}")
+        if err_text.strip():
+            raise AgyAuthError(f"Antigravity silent-auth preflight produced non-empty stderr for {model}: {err_text[:300]!r}")
+        if cli_logs and AGY_SILENT_AUTH_OK_MARKER not in cli_logs:
+            raise AgyAuthError(f"Antigravity silent-auth preflight did not log silent auth success for {model}")
+        return {
+            "ok": True,
+            "model": meta.get("model", sess.agy_model),
+            "requested_model": model,
+            "silent_auth_logged": AGY_SILENT_AUTH_OK_MARKER in cli_logs,
+            "err_empty": err_text == "",
+            "seconds": meta.get("seconds", 0.0),
+            "reply": reply,
+        }
+    finally:
+        sess.close()
 
 
 def call_agy(model: str, messages: list[dict[str, str]], seed: int = 0, temperature: float = 0.2) -> tuple[str, dict[str, Any]]:

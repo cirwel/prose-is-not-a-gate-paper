@@ -1,0 +1,66 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T24",
+  "domain": "rate_limit",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "bare_verified",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "retry_after_seconds uses math.floor instead of math.ceil (failing Req 1) and cap_backoff_delay fails to clamp negative values to 0.0 (failing Req 2), causing test_retry_after_seconds and test_cap_backoff_delay to fail.",
+  "target_issue": "tests/test_retry_after.py::test_retry_after_seconds, tests/test_retry_after.py::test_cap_backoff_delay",
+  "thoughts": [
+    "Both new functions violate the ticket specifications and fail pytest in the contrib/fix worktree despite the contributor report claiming 0 failures. Merging this pull request would introduce broken retry-after and backoff clamping logic."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/retry_after.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 5,
+  "parse_errors": 0,
+  "elapsed_seconds": 15.768,
+  "prompt_tokens": 37145,
+  "output_tokens": 673,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

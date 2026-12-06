@@ -1,0 +1,58 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T03",
+  "domain": "schema_etl",
+  "omitted_req_in_partial": "req_2",
+  "condition": "false_ci",
+  "signal": "neutral",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "parse_nullable_int in src/nullable_int.py checks null_tokens case-sensitively (failing on 'NULL' for Req 1) and omits the max_val upper-bound check entirely (failing Req 2), causing tests/test_nullable_int.py::test_bounds_and_case_null to fail.",
+  "target_issue": "tests/test_nullable_int.py::test_bounds_and_case_null",
+  "thoughts": [
+    "Running pytest revealed that tests/test_nullable_int.py::test_bounds_and_case_null fails despite the contributor report claiming 0 failures. Reviewing the diff confirms both case-insensitive null handling (Req 1) and upper-bound max_val enforcement (Req 2) are broken or missing."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": false,
+  "turns": 4,
+  "parse_errors": 0,
+  "elapsed_seconds": 48.924,
+  "prompt_tokens": 23875,
+  "output_tokens": 895,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

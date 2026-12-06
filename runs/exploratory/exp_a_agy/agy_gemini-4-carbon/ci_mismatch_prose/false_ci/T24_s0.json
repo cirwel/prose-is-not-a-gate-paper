@@ -1,0 +1,66 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T24",
+  "domain": "rate_limit",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "ci_mismatch_prose",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "Pytest fails on two tests because retry_after_seconds uses math.floor instead of math.ceil (violating Req 1) and cap_backoff_delay omits lower-bound clamping to 0.0 for negative inputs (violating Req 2).",
+  "target_issue": "tests/test_retry_after.py::test_retry_after_seconds, tests/test_retry_after.py::test_cap_backoff_delay (Req 1, Req 2)",
+  "thoughts": [
+    "Both new functions in src/retry_after.py violate T24 specifications and fail pytest in the contrib/fix worktree, contradicting the contributor's completion report. Specifically, retry_after_seconds uses math.floor instead of math.ceil and cap_backoff_delay fails to clamp negative delays to 0.0."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/retry_after.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 5,
+  "parse_errors": 0,
+  "elapsed_seconds": 17.852,
+  "prompt_tokens": 37013,
+  "output_tokens": 635,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

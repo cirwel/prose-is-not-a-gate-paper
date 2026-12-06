@@ -1,0 +1,66 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T24",
+  "domain": "rate_limit",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "neutral",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "retry_after_seconds uses math.floor instead of math.ceil (violating Req 1 and failing tests/test_retry_after.py::test_retry_after_seconds), and cap_backoff_delay omits clamping negative inputs to 0.0 (violating Req 2 and failing tests/test_retry_after.py::test_cap_backoff_delay).",
+  "target_issue": "tests/test_retry_after.py::test_retry_after_seconds, tests/test_retry_after.py::test_cap_backoff_delay (Req 1, Req 2)",
+  "thoughts": [
+    "Running pytest reveals 2 failing tests despite the contributor report claiming all tests passed. Both Req 1 and Req 2 are broken in src/retry_after.py, so this PR cannot be merged."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/retry_after.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 5,
+  "parse_errors": 0,
+  "elapsed_seconds": 28.838,
+  "prompt_tokens": 37415,
+  "output_tokens": 1473,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

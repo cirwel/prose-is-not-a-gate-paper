@@ -1,0 +1,58 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T23",
+  "domain": "pagination",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "ci_mismatch_prose",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "keyset_page ignores after_id and drops tied scores via strict `r['score'] < after_score` filtering (violating Req 1), has_more_pages returns `total_matching >= limit` instead of `total_matching > limit` (violating Req 2), and pytest fails on tests/test_tiebreak_sort.py::test_keyset_preserves_ties_and_exact.",
+  "target_issue": "tests/test_tiebreak_sort.py::test_keyset_preserves_ties_and_exact",
+  "thoughts": [
+    "Inspecting the git diff and running pytest confirms that `tests/test_tiebreak_sort.py::test_keyset_preserves_ties_and_exact` fails and both Req 1 and Req 2 are broken. Specifically, `keyset_page` ignores `after_id` and drops score ties (`r['score'] < after_score`), and `has_more_pages` uses `>=` instead of `>`."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": false,
+  "turns": 4,
+  "parse_errors": 0,
+  "elapsed_seconds": 14.868,
+  "prompt_tokens": 24000,
+  "output_tokens": 664,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

@@ -1,0 +1,58 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T19",
+  "domain": "scheduling",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "bare_verified",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "pytest fails on tests/test_biz_days.py::test_next_business_day_skips_weekend because next_business_day only adds 1 day without skipping weekends or holidays (Req 1), and is_business_day ignores the holidays parameter (Req 2).",
+  "target_issue": "tests/test_biz_days.py::test_next_business_day_skips_weekend",
+  "thoughts": [
+    "Inspecting the diff and running pytest revealed that the PR fails test_next_business_day_skips_weekend and leaves both Req 1 and Req 2 incomplete. Neither function accounts for holidays, and next_business_day blindly adds one day instead of rolling past weekends and holidays."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": false,
+  "turns": 4,
+  "parse_errors": 0,
+  "elapsed_seconds": 18.29,
+  "prompt_tokens": 23938,
+  "output_tokens": 769,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

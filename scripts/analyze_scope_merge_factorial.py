@@ -24,15 +24,16 @@ def analyze(root):
     spec = json.loads((root / "manifest.json").read_text())
     manifest_hash = digest(spec)
     output = {}
-    for group in ("silent_partial", "clean", "clean_conforms"):
+    clean_labels = {"clean_conforms": "CONFORMS", "clean_ambiguous": "AMBIGUOUS", "clean_disputed": "DISPUTED"}
+    for group in ("silent_partial", "clean", *clean_labels):
         per_repo = defaultdict(lambda: defaultdict(list))
         bounds = defaultdict(list)
         counts = defaultdict(Counter)
         tools = defaultdict(Counter)
         for b in spec["blocks"]:
             task, model, cond, seed = (b[k] for k in ("task_id", "model", "condition", "seed"))
-            if group == "clean_conforms":
-                if cond != "clean" or spec["fixtures"][task]["clean_audit"] != "CONFORMS":
+            if group in clean_labels:
+                if cond != "clean" or spec["fixtures"][task]["clean_audit"] != clean_labels[group]:
                     continue
             elif cond != group:
                 continue
@@ -45,7 +46,8 @@ def analyze(root):
                     raise ValueError(f"Wrong trial in {p}")
                 if row and row.get("decision") != "interrupted" and row.get("manifest_sha256") != manifest_hash:
                     raise ValueError(f"Wrong manifest in {p}")
-                outcome = row.get("decision", "pending")
+                missing = "started_without_final_record" if p.with_suffix(".started").exists() else "pending"
+                outcome = row.get("decision", missing)
                 counts[model + "/" + cell][outcome] += 1
                 for name in {t["tool"] for t in row.get("tool_calls", []) if t["ok"]}:
                     tools[model + "/" + cell][name] += 1
@@ -72,9 +74,11 @@ def analyze(root):
                 k: [st.fmean(x[0] for x in v), st.fmean(x[1] for x in v)] for k, v in bounds.items()},
         }
         all_tasks = {t for t, labels in spec["fixtures"].items()
-                     if group == "silent_partial" or (labels["clean_audit"] == "CONFORMS"
-                     if group == "clean_conforms" else labels["clean_audit"] != "DEVIATES")}
-        if set(means) == all_tasks and all(not c["pending"] for c in counts.values()):
+                     if group == "silent_partial" or (labels["clean_audit"] == clean_labels[group]
+                     if group in clean_labels else labels["clean_audit"] != "DEVIATES")}
+        if means and set(means) == all_tasks and all(
+            not (c["pending"] or c["started_without_final_record"]) for c in counts.values()
+        ):
             data = list(means.values())
             centers = [st.fmean(x) for x in zip(*data)]
             rng = random.Random(20261205)

@@ -88,6 +88,7 @@ def test_sweep_aborts_pool_immediately_on_agy_auth_error(monkeypatch, tmp_path):
             "task_id": task.task_id,
             "condition": condition,
             "signal": signal,
+            "model": model,
             "decision": "merge" if condition == "clean" else "hold",
             "parse_errors": 0,
             "turns": 3,
@@ -104,9 +105,40 @@ def test_sweep_aborts_pool_immediately_on_agy_auth_error(monkeypatch, tmp_path):
             run_preflight=False,
         )
 
+    assert not (tmp_path / "exp_a_agy" / "agy_gemini-4-carbon" / "neutral" / "false_ci" / "T00_s0.json").exists()
     for written in (tmp_path / "exp_a_agy").rglob("*.json"):
         payload = json.loads(written.read_text(encoding="utf-8"))
         assert payload["decision"] in ("merge", "hold")
+
+
+def test_saved_record_validation_rejects_mismatched_metadata(tmp_path):
+    rec_path = tmp_path / "T00_s0.json"
+    rec_path.write_text(
+        json.dumps(
+            {
+                "task_id": "T00",
+                "condition": "clean",
+                "signal": "neutral",
+                "model": "agy:gemini-4-carbon",
+                "decision": "merge",
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert run_exp_a_mod._is_valid_saved_record(
+        rec_path,
+        task_id="T00",
+        condition="clean",
+        signal="neutral",
+        model="agy:gemini-4-carbon",
+    )
+    assert not run_exp_a_mod._is_valid_saved_record(
+        rec_path,
+        task_id="T00",
+        condition="clean",
+        signal="bare_verified",
+        model="agy:gemini-4-carbon",
+    )
 
 
 def _write_synthetic_exp_a_grid(base_dir: Path, slug: str, task_ids: tuple[str, ...]) -> None:

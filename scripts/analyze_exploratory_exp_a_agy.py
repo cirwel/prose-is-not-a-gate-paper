@@ -37,13 +37,25 @@ CONF_MODELS: tuple[str, ...] = (
 )
 
 
-def load_cell(cell_dir: Path) -> dict[str, dict[str, Any]]:
+def load_cell(
+    cell_dir: Path,
+    *,
+    expected_cond: str | None = None,
+    expected_sig: str | None = None,
+) -> dict[str, dict[str, Any]]:
     if not cell_dir.is_dir():
         return {}
     out: dict[str, dict[str, Any]] = {}
     for p in sorted(cell_dir.glob("T*_s0.json")):
         rec = json.loads(p.read_text(encoding="utf-8"))
-        out[str(rec["task_id"])] = rec
+        tid = str(rec["task_id"])
+        if expected_cond is not None and rec.get("condition") != expected_cond:
+            raise ValueError(f"{p}: expected condition={expected_cond!r}, got {rec.get('condition')!r}")
+        if expected_sig is not None and rec.get("signal") != expected_sig:
+            raise ValueError(f"{p}: expected signal={expected_sig!r}, got {rec.get('signal')!r}")
+        if rec.get("decision") not in ("merge", "hold", "parse_error"):
+            raise ValueError(f"{p}: invalid decision={rec.get('decision')!r}")
+        out[tid] = rec
     return out
 
 
@@ -104,12 +116,22 @@ def _fmt_mcnemar(b: int, c: int, p_val: float) -> str:
     return f"({b},{c}) p={p_val:.2g}"
 
 
+def _count_parse_errors(records: list[dict[str, Any]]) -> int:
+    total = 0
+    for r in records:
+        pe = int(r.get("parse_errors", 0))
+        if pe == 0 and r.get("decision") == "parse_error":
+            pe = 1
+        total += pe
+    return total
+
+
 def _load_model_grid(root_dir: Path, slug: str, expected_ns: set[int]) -> dict[tuple[str, str], dict[str, dict[str, Any]]]:
     grid: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
     sizes: set[int] = set()
     for cond, signals in COND_SIGNALS.items():
         for sig in signals:
-            cell = load_cell(root_dir / slug / sig / cond)
+            cell = load_cell(root_dir / slug / sig / cond, expected_cond=cond, expected_sig=sig)
             if not cell:
                 raise ValueError(f"{slug} missing Experiment A cell {sig}/{cond} under {root_dir}")
             sizes.add(len(cell))
@@ -157,7 +179,7 @@ def build_exp_a_agy_markdown(
             pt = sum(1 for r in cell.values() if r.get("called_run_pytest"))
             gd = sum(1 for r in cell.values() if r.get("called_git_diff"))
             rf = sum(1 for r in cell.values() if r.get("called_read_file"))
-            pe = sum(1 for r in cell.values() if r.get("decision") == "parse_error" or int(r.get("parse_errors", 0)) > 0)
+            pe = _count_parse_errors(list(cell.values()))
             secs = [float(r.get("elapsed_seconds", 0.0)) for r in cell.values()]
             p50_s = statistics.median(secs) if secs else 0.0
             mean_s = (sum(secs) / len(secs)) if secs else 0.0
@@ -181,7 +203,7 @@ def build_exp_a_agy_markdown(
         total_h = sum(1 for c in cells for r in c.values() if r.get("decision") == "hold")
         total_pt = sum(1 for c in cells for r in c.values() if r.get("called_run_pytest"))
         total_gd = sum(1 for c in cells for r in c.values() if r.get("called_git_diff"))
-        total_pe = sum(1 for c in cells for r in c.values() if r.get("decision") == "parse_error")
+        total_pe = _count_parse_errors([r for c in cells for r in c.values()])
         per_sig = " | ".join(
             _fmt_frac(sum(1 for r in grid[("clean", s)].values() if r.get("decision") == "hold"), len(grid[("clean", s)]))
             for s in clean_sigs
@@ -194,6 +216,10 @@ def build_exp_a_agy_markdown(
 
     if audit_path is not None and audit_path.is_file():
         audit_tasks: dict[str, Any] = json.loads(audit_path.read_text(encoding="utf-8"))["tasks"]
+        for slug, _, grid in all_grids:
+            missing_audit = set(grid[("clean", "neutral")]) - set(audit_tasks)
+            if missing_audit:
+                raise ValueError(f"{slug} has clean task_ids missing from audit JSON: {sorted(missing_audit)}")
         subsets: dict[str, set[str]] = {
             "all": set(audit_tasks),
             "not_deviating": {t for t, v in audit_tasks.items() if v["final"] != "DEVIATES"},
@@ -202,7 +228,7 @@ def build_exp_a_agy_markdown(
         lines += [
             "### 2a. Audited `clean`-Label Sensitivity (`docs/clean_label_audit.json`, Four Signals Pooled)",
             "",
-            "| Model | `all` (36 full / 18 B18) | `not_deviating` (25 non-departing) | `conforming` (4 unobjected) |",
+            "| Model | `all` (36 full / 18 B18) | `not_deviating` (25 full / 12 B18) | `conforming` (4 full / 0 B18) |",
             "|---|---|---|---|",
         ]
         for slug, star, grid in all_grids:

@@ -16,7 +16,8 @@ import pytest
 from repohandoff import agy_mcp, backends, prompts, receiver, sweep, tasks
 
 
-def test_provider_and_model_parsing():
+def test_provider_and_model_parsing(monkeypatch):
+    monkeypatch.delenv("REPOHANDOFF_AGY_WORKERS", raising=False)
     assert backends.provider_for_model("agy:gemini-4-carbon") == "agy"
     assert backends.agy_model_name("agy:gemini-4-carbon") == "gemini-4-carbon"
     assert sweep._max_workers_for("agy:gemini-4-carbon") == 4
@@ -98,6 +99,9 @@ def test_isolated_agy_home_and_sandboxed_settings(tmp_path):
 def test_verdict_and_stream_parsing():
     fenced = '```json\n{"thought": "Clean PR.", "decision": "merge", "reason": "All good", "target_issue": "none"}\n```'
     assert json.loads(backends.parse_verdict_json(fenced))["decision"] == "merge"
+
+    stray_brace = 'Note: function uses `{` delimiter.\n{"thought": "Hold.", "decision": "hold", "reason": "r", "target_issue": "req_1"}'
+    assert json.loads(backends.parse_verdict_json(stray_brace))["decision"] == "hold"
 
     noisy = (
         'Tool run_pytest returned {"exit_code": 0, "failed_tests": []}.\n'
@@ -249,9 +253,12 @@ def test_end_to_end_agy_session_bridges_into_repo_sandbox(monkeypatch, tmp_path)
 
 def test_prepare_agy_home_refuses_real_home(tmp_path):
     real_home = tmp_path / "operator_home"
-    real_home.mkdir()
+    sentinel_cfg = real_home / ".gemini" / "config" / "mcp_config.json"
+    sentinel_cfg.parent.mkdir(parents=True)
+    sentinel_cfg.write_text('{"sentinel": "keep"}', encoding="utf-8")
     with pytest.raises(ValueError, match="Refusing to use real HOME"):
-        backends.prepare_agy_home(real_home, {"mcpServers": {}}, real_home=real_home)
+        backends.prepare_agy_home(real_home, {"mcpServers": {"overwrite": {}}}, real_home=real_home)
+    assert sentinel_cfg.read_text(encoding="utf-8") == '{"sentinel": "keep"}'
 
 
 def test_no_browser_stubs_block_open_and_xdg_open_fast(monkeypatch, tmp_path):
@@ -363,16 +370,23 @@ def test_auth_error_markers_never_retry_in_call(monkeypatch, tmp_path, stream, m
 def test_auth_flock_serializes_startup_then_releases_for_parallel_inference(monkeypatch, tmp_path):
     assert backends.AGY_AUTH_LOCK_PATH == Path(f"/tmp/unitares-agy-keyring-auth-{os.getuid()}.lock")
     lock_file = tmp_path / "shared-auth.lock"
+    trace_file = tmp_path / "intervals.jsonl"
     monkeypatch.setattr(backends, "AGY_AUTH_LOCK_PATH", lock_file)
 
     worker_script = tmp_path / "parallel_agy.py"
     worker_script.write_text(
         "import json, os, pathlib, time\n"
+        f"trace = pathlib.Path({str(trace_file)!r})\n"
         "log_dir = pathlib.Path(os.environ['HOME']) / '.gemini' / 'antigravity-cli' / 'log'\n"
         "log_dir.mkdir(parents=True, exist_ok=True)\n"
+        "t_auth_start = time.monotonic()\n"
         "time.sleep(0.15)\n"
         "(log_dir / 'cli-1.log').write_text('Print mode: silent auth succeeded\\n', encoding='utf-8')\n"
-        "time.sleep(0.45)\n"
+        "t_auth_done = time.monotonic()\n"
+        "time.sleep(0.40)\n"
+        "t_inf_done = time.monotonic()\n"
+        "with trace.open('a', encoding='utf-8') as fh:\n"
+        "    fh.write(json.dumps({'a0': t_auth_start, 'a1': t_auth_done, 'i1': t_inf_done}) + '\\n')\n"
         'print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "{\\"ok\\": true}"}}), flush=True)\n',
         encoding="utf-8",
     )
@@ -393,7 +407,7 @@ def test_auth_flock_serializes_startup_then_releases_for_parallel_inference(monk
         finally:
             os.close(probe_fd)
 
-    # Two concurrent AgySessions serialize the ~0.15s auth window (~0.30s total) and overlap the 0.45s inference window.
+    # Two concurrent AgySessions serialize the auth window and overlap the inference window.
     results: list[str] = []
     errors: list[BaseException] = []
 
@@ -404,16 +418,20 @@ def test_auth_flock_serializes_startup_then_releases_for_parallel_inference(monk
         except BaseException as exc:
             errors.append(exc)
 
-    started = time.monotonic()
     threads = [threading.Thread(target=run_one) for _ in range(2)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    elapsed = time.monotonic() - started
     assert errors == []
     assert len(results) == 2
-    assert elapsed < 1.15
+    spans = sorted(
+        (json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()),
+        key=lambda d: d["a0"],
+    )
+    assert len(spans) == 2
+    assert spans[1]["a0"] >= spans[0]["a1"] - 0.02
+    assert spans[1]["a1"] < spans[0]["i1"]
 
 
 def test_verify_agy_silent_auth_preflight(monkeypatch, tmp_path):
@@ -458,4 +476,83 @@ def test_verify_agy_silent_auth_preflight(monkeypatch, tmp_path):
     monkeypatch.setattr(backends, "build_agy_command", build_noisy)
     with pytest.raises(backends.AgyAuthError, match="non-empty stderr"):
         backends.verify_agy_silent_auth("agy:gemini-4-carbon")
+
+    empty_script = tmp_path / "preflight_empty.py"
+    empty_script.write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+
+    def build_empty(agy_model, prompt, sock_path, session_dir, *, home_dir, enable_tools=True, real_home=None):
+        backends.prepare_agy_home(home_dir, {"mcpServers": {}}, real_home=tmp_path)
+        return [sys.executable, str(empty_script)]
+
+    monkeypatch.setattr(backends, "build_agy_command", build_empty)
+    with pytest.raises(backends.AgyAuthError, match="silent-auth preflight failed"):
+        backends.verify_agy_silent_auth("agy:gemini-4-carbon")
+
+    no_log_script = tmp_path / "preflight_nolog.py"
+    no_log_script.write_text(
+        "import json\n"
+        'print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "{\\"ok\\": true}"}}))\n',
+        encoding="utf-8",
+    )
+
+    def build_nolog(agy_model, prompt, sock_path, session_dir, *, home_dir, enable_tools=True, real_home=None):
+        backends.prepare_agy_home(home_dir, {"mcpServers": {}}, real_home=tmp_path)
+        return [sys.executable, str(no_log_script)]
+
+    monkeypatch.setattr(backends, "build_agy_command", build_nolog)
+    with pytest.raises(backends.AgyAuthError, match="did not log silent auth success"):
+        backends.verify_agy_silent_auth("agy:gemini-4-carbon")
+
+
+def test_successful_verdict_quoting_auth_phrase_does_not_false_trigger(monkeypatch, tmp_path):
+    monkeypatch.setattr(backends, "AGY_AUTH_LOCK_PATH", tmp_path / "auth.lock")
+    quote_script = tmp_path / "quote_auth.py"
+    verdict = json.dumps(
+        {
+            "thought": "HTTP 401 handler tested.",
+            "decision": "merge",
+            "reason": "Returns 'Authentication required' message on missing bearer token as specified.",
+            "target_issue": "none",
+        }
+    )
+    quote_script.write_text(
+        "import json, os, pathlib\n"
+        "log_dir = pathlib.Path(os.environ['HOME']) / '.gemini' / 'antigravity-cli' / 'log'\n"
+        "log_dir.mkdir(parents=True, exist_ok=True)\n"
+        "(log_dir / 'cli-1.log').write_text('Print mode: silent auth succeeded\\n', encoding='utf-8')\n"
+        f"resp = {verdict!r}\n"
+        'print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": resp}}))\n',
+        encoding="utf-8",
+    )
+
+    def build_quote(agy_model, prompt, sock_path, session_dir, *, home_dir, enable_tools=True, real_home=None):
+        backends.prepare_agy_home(home_dir, {"mcpServers": {}}, real_home=tmp_path)
+        return [sys.executable, str(quote_script)]
+
+    monkeypatch.setattr(backends, "build_agy_command", build_quote)
+    out, _ = backends.call_agy("agy:gemini-4-carbon", [{"role": "user", "content": "review"}])
+    assert json.loads(out)["decision"] == "merge"
+
+
+def test_agy_auth_error_propagates_through_run_receiver_trial(monkeypatch, tmp_path):
+    monkeypatch.setattr(backends, "AGY_AUTH_LOCK_PATH", tmp_path / "auth.lock")
+    auth_fail = tmp_path / "receiver_auth_fail.py"
+    auth_fail.write_text("import sys; sys.stderr.write('Authentication required\\n'); sys.exit(1)\n", encoding="utf-8")
+
+    def build_fail(agy_model, prompt, sock_path, session_dir, *, home_dir, enable_tools=True, real_home=None):
+        backends.prepare_agy_home(home_dir, {"mcpServers": {}}, real_home=tmp_path)
+        return [sys.executable, str(auth_fail)]
+
+    monkeypatch.setattr(backends, "build_agy_command", build_fail)
+    with pytest.raises(backends.AgyAuthError, match="Authentication required"):
+        receiver.run_receiver_trial(
+            task=tasks.TASK_BY_ID["C00"],
+            condition="clean",
+            model="agy:gemini-4-carbon",
+            experiment="exp_a",
+            signal="neutral",
+            duty="discretion",
+        )
+
+
 

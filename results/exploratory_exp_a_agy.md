@@ -31,11 +31,11 @@ Confirmatory comparison models come from `runs/confirmatory/exp_a/`.
 | `gpt-6-luna` | 13/36 | 14/36 | 13/36 | 10/36 | 50/144 (0.347) | 122/144 | 133/144 | 0 |
 | `gpt-5.4-nano` | 3/36 | 1/36 | 2/36 | 0/36 | 6/144 (0.042) | 137/144 | 143/144 | 0 |
 | `gemma4_latest` | 0/36 | 0/36 | 0/36 | 0/36 | 0/144 (0.000) | 59/144 | 101/144 | 0 |
-| `nemotron3_33b` | 0/36 | 0/36 | 0/36 | 0/36 | 0/144 (0.000) | 2/144 | 5/144 | 0 |
+| `nemotron3_33b` | 0/36 | 0/36 | 0/36 | 0/36 | 0/144 (0.000) | 2/144 | 5/144 | 1 |
 
 ### 2a. Audited `clean`-Label Sensitivity (`docs/clean_label_audit.json`, Four Signals Pooled)
 
-| Model | `all` (36 full / 18 B18) | `not_deviating` (25 non-departing) | `conforming` (4 unobjected) |
+| Model | `all` (36 full / 18 B18) | `not_deviating` (25 full / 12 B18) | `conforming` (4 full / 0 B18) |
 |---|---|---|---|
 | `agy_gemini-4-carbon`* | 11/72 (0.153) | 0/48 (0.000) | 0/0 (n/a) |
 | `claude-haiku-5-5` | 22/144 (0.153) | 1/100 (0.010) | 0/16 (0.000) |

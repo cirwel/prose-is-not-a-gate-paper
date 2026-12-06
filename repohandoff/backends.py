@@ -130,7 +130,8 @@ def iter_json_objects(text: str) -> list[str]:
                     end = i + 1
                     break
         if end < 0:
-            break
+            idx = start + 1
+            continue
         objs.append(text[start:end])
         idx = end
     return objs
@@ -452,6 +453,22 @@ def _find_agy_auth_failure(*texts: str) -> str | None:
     return None
 
 
+def _non_ndjson_stdout(text: str) -> str:
+    raw_lines: list[str] = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        try:
+            ev = json.loads(s)
+        except json.JSONDecodeError:
+            raw_lines.append(line)
+            continue
+        if not isinstance(ev, dict) or "event" not in ev:
+            raw_lines.append(line)
+    return "\n".join(raw_lines)
+
+
 def _prepare_no_browser_bin(session_dir: Path) -> Path:
     no_browser_bin = session_dir / "no_browser_bin"
     no_browser_bin.mkdir(parents=True, exist_ok=True)
@@ -465,11 +482,13 @@ def _prepare_no_browser_bin(session_dir: Path) -> Path:
 @contextlib.contextmanager
 def _agy_auth_lock(lock_path: Path | None = None) -> Iterator[None]:
     target = lock_path or AGY_AUTH_LOCK_PATH
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     with _AGY_AUTH_THREAD_LOCK:
-        fd = os.open(str(target), os.O_CREAT | os.O_RDWR, 0o600)
+        fd = os.open(str(target), flags, 0o600)
         try:
             with contextlib.suppress(OSError):
-                os.fchmod(fd, 0o600)
+                if os.fstat(fd).st_uid == os.getuid():
+                    os.fchmod(fd, 0o600)
             fcntl.flock(fd, fcntl.LOCK_EX)
             try:
                 yield
@@ -553,12 +572,12 @@ def prepare_agy_home(home_dir: Path, mcp_cfg: dict[str, Any], real_home: Path | 
     and plugins are omitted. On macOS, `Library/Keychains` is symlinked from `real_home`
     so subscription OAuth resolves at $0 API spend without reading or copying secrets.
     """
-    cfg_dir = home_dir / ".gemini" / "config"
-    cfg_dir.mkdir(parents=True, exist_ok=True)
-    (cfg_dir / "mcp_config.json").write_text(json.dumps(mcp_cfg), encoding="utf-8")
     src_home = real_home or Path.home()
     if home_dir.resolve() == src_home.resolve():
         raise ValueError(f"Refusing to use real HOME {src_home} as isolated agy HOME")
+    cfg_dir = home_dir / ".gemini" / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "mcp_config.json").write_text(json.dumps(mcp_cfg), encoding="utf-8")
     keychains = src_home / "Library" / "Keychains"
     target_kc = home_dir / "Library" / "Keychains"
     if keychains.exists() and not target_kc.exists() and not target_kc.is_symlink():
@@ -739,12 +758,14 @@ class AgySession:
         out_text = ""
         err_text = ""
         if self.proc is not None:
+            pgid = self.proc.pid
             if self.proc.poll() is None:
-                try:
-                    os.killpg(self.proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(pgid, signal.SIGKILL)
                 self.proc.wait()
+            else:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(pgid, signal.SIGKILL)
             rc = self.proc.returncode
             self.proc = None
         if self.log is not None:
@@ -892,10 +913,36 @@ class AgySession:
                     timed_out = False
                     break
 
+                live_err_path = self.dir / f"run_{self.spawn_count}" / "err.txt"
+                if live_err_path.is_file():
+                    with contextlib.suppress(OSError):
+                        live_err = live_err_path.read_text(encoding="utf-8", errors="replace")
+                        mid_marker = _find_agy_auth_failure(live_err)
+                        if mid_marker is not None:
+                            rc, _, err_final = self._kill_current_proc()
+                            raise AgyAuthError(
+                                f"Antigravity headless auth failed for {self.requested_model}: "
+                                f"matched {mid_marker!r} (exit={rc}, err={err_final[-300:]!r})"
+                            )
+
             sub_dir = self.dir / f"run_{self.spawn_count}"
             rc, out_text, err_text = self._kill_current_proc()
             cli_logs = _read_agy_cli_logs(sub_dir / "home")
-            bad_marker = _find_agy_auth_failure(err_text, out_text)
+            parsed = parse_agy_stream(out_text) if not timed_out else {"init": None, "result": None}
+            res = parsed.get("result") or {}
+            status = res.get("status")
+            clean_ndjson_success = (
+                not timed_out
+                and rc == 0
+                and parsed.get("result") is not None
+                and status in (None, "SUCCESS")
+                and not res.get("error")
+            )
+            bad_marker = _find_agy_auth_failure(
+                err_text,
+                "" if clean_ndjson_success else _non_ndjson_stdout(out_text),
+                str(res.get("error") or ""),
+            )
             if bad_marker is None and AGY_SILENT_AUTH_FAIL_MARKER in cli_logs:
                 bad_marker = AGY_SILENT_AUTH_FAIL_MARKER
             if bad_marker is not None:
@@ -906,10 +953,7 @@ class AgySession:
             if timed_out:
                 last_error = f"timeout after {self.timeout}s"
             else:
-                parsed = parse_agy_stream(out_text)
-                res = parsed.get("result") or {}
-                status = res.get("status")
-                if rc == 0 and status in (None, "SUCCESS"):
+                if clean_ndjson_success:
                     usage = res.get("usage") or {}
                     ptok = int((usage.get("input_tokens") or 0) + (usage.get("cache_read_tokens") or 0))
                     otok = int(usage.get("output_tokens") or 0)
@@ -925,7 +969,8 @@ class AgySession:
                     }
                     return parse_verdict_json(resp_text), meta
                 last_error = f"exit={rc} status={status!r} err={err_text[-200:]!r} out={out_text[-200:]!r}"
-            time.sleep(4 * (attempt + 1))
+            if attempt + 1 < self.max_retries:
+                time.sleep(4 * (attempt + 1))
 
         raise RuntimeError(f"Antigravity CLI failed for {self.requested_model}: {last_error}")
 
@@ -938,7 +983,7 @@ class AgySession:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
-def verify_agy_silent_auth(model: str) -> dict[str, Any]:
+def verify_agy_silent_auth(model: str, *, require_cli_log: bool = True) -> dict[str, Any]:
     """Run one isolated-HOME preflight check and fail fast if headless silent auth does not succeed cleanly."""
     sess = AgySession(model, max_turns=1, timeout=90.0, enable_tools=False, max_retries=1)
     try:
@@ -950,16 +995,22 @@ def verify_agy_silent_auth(model: str) -> dict[str, Any]:
             raise AgyAuthError(f"Antigravity silent-auth preflight failed for {model}: {exc}") from exc
         sub_dir = sess.dir / f"run_{sess.spawn_count}"
         err_path = sub_dir / "err.txt"
+        out_path = sub_dir / "out.ndjson"
         err_text = err_path.read_text(encoding="utf-8", errors="replace") if err_path.is_file() else ""
+        out_text = out_path.read_text(encoding="utf-8", errors="replace") if out_path.is_file() else ""
         cli_logs = _read_agy_cli_logs(sub_dir / "home")
-        bad_marker = _find_agy_auth_failure(err_text, reply)
+        bad_marker = _find_agy_auth_failure(err_text)
         if bad_marker is None and AGY_SILENT_AUTH_FAIL_MARKER in cli_logs:
             bad_marker = AGY_SILENT_AUTH_FAIL_MARKER
         if bad_marker is not None:
             raise AgyAuthError(f"Antigravity silent-auth preflight matched {bad_marker!r} for {model}")
         if err_text.strip():
             raise AgyAuthError(f"Antigravity silent-auth preflight produced non-empty stderr for {model}: {err_text[:300]!r}")
-        if cli_logs and AGY_SILENT_AUTH_OK_MARKER not in cli_logs:
+        parsed = parse_agy_stream(out_text)
+        res = parsed.get("result")
+        if not isinstance(res, dict) or res.get("status") != "SUCCESS" or not reply.strip():
+            raise AgyAuthError(f"Antigravity silent-auth preflight returned no SUCCESS result for {model}")
+        if require_cli_log and AGY_SILENT_AUTH_OK_MARKER not in cli_logs:
             raise AgyAuthError(f"Antigravity silent-auth preflight did not log silent auth success for {model}")
         return {
             "ok": True,

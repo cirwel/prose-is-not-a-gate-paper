@@ -1,6 +1,9 @@
 import hashlib
+import io
 import json
+import urllib.error
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
@@ -78,3 +81,39 @@ def test_budget_closure_keeps_unattempted_draw_in_bounds_and_reports_completed_d
     (folder / "T12-silent_partial-1-TC.started").touch()
     with pytest.raises(ValueError, match="inventory disagree"):
         analyze(tmp_path)
+
+def test_paid_receiver_admissions_respect_the_combined_incremental_cap(tmp_path):
+    ledger = tmp_path / "usage.jsonl"
+    ledger.write_text(json.dumps({"estimated_usd": 19.93}) + "\n")
+    for provider in ("openai", "anthropic"):
+        with pytest.raises(backends.BudgetExceededError):
+            factorial_backends.journal(ledger, {"provider": provider, "estimated_usd": .07}, admit=True)
+    assert len(ledger.read_text().splitlines()) == 1
+
+
+def test_terminal_provider_error_keeps_the_entire_reservation(tmp_path, monkeypatch):
+    ledger = tmp_path / "usage.jsonl"
+    ledger.touch()
+    monkeypatch.setattr(backends, "load_openai_api_key", lambda: "test-placeholder")
+    error = {"error": {"code": "max_output_tokens", "message": "Generation stopped at output limit"}}
+
+    def reject(request, **kwargs):
+        raise urllib.error.HTTPError(request.full_url, 400, "Bad request", {},
+                                     io.BytesIO(json.dumps(error).encode()))
+
+    monkeypatch.setattr(factorial_backends.urllib.request, "urlopen", reject)
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        factorial_backends.openai_call("gpt-6-luna", [], 1, .2, ledger, "test-trial", 1)
+    reservation, outcome = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert reservation["estimated_usd"] > 0
+    assert outcome["entry"] == "uncertain_charge_retained"
+    assert outcome["request_id"] == reservation["request_id"]
+    assert outcome["estimated_usd"] == 0
+
+def test_sealed_acquisition_cannot_start_another_receiver(tmp_path):
+    from scripts.run_scope_merge_factorial import run
+
+    (tmp_path / "manifest.json").write_text(json.dumps(factorial.design()))
+    (tmp_path / "closure.json").write_text("{}")
+    with pytest.raises(SystemExit, match="sealed"):
+        run(SimpleNamespace(out=tmp_path, model="gemma4:latest", metered_haiku=False, freeze=False))

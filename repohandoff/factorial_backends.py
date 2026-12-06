@@ -10,12 +10,15 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 from . import backends
 from .factorial import MODELS
 
 LIMIT = 24_576
+# The approved addition applies to the combined paid providers in the existing ledger.
+STUDY_LEDGER_CAP = Decimal("13.648004") + Decimal("6.35")
 # Use the greater of the project rate and the published Standard rate for each
 # component, without cached-input discounts. Values are USD / million tokens.
 RATES = {"gpt-6-luna": (0.80, 3.20), "gpt-5.4-nano": (0.25, 1.25)}
@@ -31,8 +34,10 @@ def journal(path, event, *, admit=False):
     with Path(path).open("r+", encoding="utf-8") as log:
         fcntl.flock(log, fcntl.LOCK_EX)
         if admit:
-            spent = sum(float(json.loads(line)["estimated_usd"]) for line in log if line.strip())
-            if not math.isfinite(spent) or spent < 0 or spent + event["estimated_usd"] > backends.MAX_OPENAI_USD:
+            spent = sum((json.loads(line, parse_float=Decimal)["estimated_usd"] for line in log if line.strip()), Decimal(0))
+            cap = min(STUDY_LEDGER_CAP, Decimal(str(backends.MAX_OPENAI_USD)))
+            reserve = Decimal(str(event["estimated_usd"]))
+            if not spent.is_finite() or spent < 0 or not reserve.is_finite() or reserve <= 0 or spent + reserve > cap:
                 raise backends.BudgetExceededError("Remaining project budget cannot cover this request")
         log.seek(0, os.SEEK_END)
         log.write(json.dumps(event) + "\n")
@@ -61,8 +66,10 @@ def openai_call(model, messages, seed, temperature, ledger, trial, turn):
             if exc.code == 400 and "temperature" in body and error.get("param") == "temperature":
                 del body["temperature"]
                 continue
-            if exc.code in {400, 401, 403, 404, 422, 429}:
-                journal(ledger, {**ticket, "entry": "rejected", "estimated_usd": -reserve})
+            # A provider error can follow billable generation (e.g. an output limit).
+            # With no usage receipt, the full prior reservation remains on the ledger.
+            journal(ledger, {**ticket, "entry": "uncertain_charge_retained",
+                             "http_status": exc.code, "estimated_usd": 0.0})
             raise RuntimeError(f"OpenAI rejected request: HTTP {exc.code} ({error.get('code')})") from None
         break
     usage = data["usage"]

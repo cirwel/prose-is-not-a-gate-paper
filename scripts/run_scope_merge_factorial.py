@@ -55,6 +55,8 @@ def run(args):
     states = {}
     with (folder / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if (out / "closure.json").exists():
+            raise SystemExit("Acquisition is sealed")
         for block in blocks:
             task_id, condition, seed = (block[k] for k in ("task_id", "condition", "seed"))
             pending = [(cell, folder / f"{task_id}-{condition}-{seed}-{cell}.json") for cell in block["order"]]

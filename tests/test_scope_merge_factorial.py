@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import Counter
 
@@ -50,3 +51,30 @@ def test_analysis_preserves_pairing_and_bounds_for_missing_outcomes(tmp_path):
     assert result["contrasts_by_repository"]["T12"] == {
         "inspection": 1., "merge_rule": 0., "interaction": 0., "inspection_minus_rule": 1.}
     assert result["simple_effects"]["inspection_under_ci_rule"] == 1.
+
+
+def test_budget_closure_keeps_unattempted_draw_in_bounds_and_reports_completed_draw(tmp_path):
+    from scripts.analyze_scope_merge_factorial import analyze
+
+    block = {"model": "test", "task_id": "T12", "condition": "silent_partial", "order": list(factorial.CELLS)}
+    design = {"blocks": [{**block, "seed": s} for s in (0, 1)],
+              "fixtures": {"T12": {"clean_audit": "CONFORMS"}}, "models": {"test": "fixed"}}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(design))
+    folder = tmp_path / "test"
+    folder.mkdir()
+    for cell in factorial.CELLS:
+        row = {**block, "seed": 0, "duty": cell, "decision": "hold" if cell[1] == "T" else "merge",
+               "manifest_sha256": factorial.digest(design)}
+        (folder / f"T12-silent_partial-0-{cell}.json").write_text(json.dumps(row))
+    assert "equal_model_equal_repo_estimates" not in analyze(tmp_path)["silent_partial"]
+    closure = {"frozen_manifest_file_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+               "models": {"test": {"collection_status": "budget_stop", "planned": 8, "recorded": 4, "not_attempted": 4}}}
+    (tmp_path / "closure.json").write_text(json.dumps(closure))
+    group = analyze(tmp_path)["silent_partial"]
+    assert group["equal_model_equal_repo_estimates"]["merge_rule"]["estimate"] == 1.
+    assert group["bounds_all_planned_missing_either_way"]["merge_rule"] == [0., 1.]
+    assert group["counts"]["test/TC"]["not_attempted_budget_stop"] == 1
+    (folder / "T12-silent_partial-1-TC.started").touch()
+    with pytest.raises(ValueError, match="inventory disagree"):
+        analyze(tmp_path)

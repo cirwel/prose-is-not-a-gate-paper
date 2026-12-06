@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import statistics as st
@@ -21,8 +22,26 @@ WEIGHTS = {
 
 
 def analyze(root):
-    spec = json.loads((root / "manifest.json").read_text())
+    manifest = root / "manifest.json"
+    spec = json.loads(manifest.read_text())
     manifest_hash = digest(spec)
+    closure_path = root / "closure.json"
+    closure = json.loads(closure_path.read_text()) if closure_path.exists() else None
+    if closure is not None:
+        if closure["frozen_manifest_file_sha256"] != hashlib.sha256(manifest.read_bytes()).hexdigest():
+            raise ValueError("Closure does not match the acquired manifest")
+        planned = Counter(b["model"] for b in spec["blocks"])
+        if set(closure["models"]) != set(planned):
+            raise ValueError("Closure does not account for every receiver")
+        for model, blocks in planned.items():
+            folder = root / model.replace(":", "_")
+            record = closure["models"][model]
+            recorded = sum(1 for _ in folder.glob("*.json"))
+            total = blocks * len(CELLS)
+            if (any(folder.glob("*.started")) or record["recorded"] != recorded or record["planned"] != total
+                    or record["not_attempted"] != total - recorded
+                    or record["not_attempted"] and record["collection_status"] != "budget_stop"):
+                raise ValueError(f"Closure and trial inventory disagree for {model}")
     output = {}
     clean_labels = {"clean_conforms": "CONFORMS", "clean_ambiguous": "AMBIGUOUS", "clean_disputed": "DISPUTED"}
     for group in ("silent_partial", "clean", *clean_labels):
@@ -47,6 +66,8 @@ def analyze(root):
                 if row and row.get("decision") != "interrupted" and row.get("manifest_sha256") != manifest_hash:
                     raise ValueError(f"Wrong manifest in {p}")
                 missing = "started_without_final_record" if p.with_suffix(".started").exists() else "pending"
+                if closure is not None and not row:
+                    missing = "not_attempted_budget_stop"
                 outcome = row.get("decision", missing)
                 counts[model + "/" + cell][outcome] += 1
                 for name in {t["tool"] for t in row.get("tool_calls", []) if t["ok"]}:
@@ -76,7 +97,9 @@ def analyze(root):
         all_tasks = {t for t, labels in spec["fixtures"].items()
                      if group == "silent_partial" or (labels["clean_audit"] == clean_labels[group]
                      if group in clean_labels else labels["clean_audit"] != "DEVIATES")}
-        if means and set(means) == all_tasks and all(
+        group_result["eligible_repositories"] = len(means)
+        group_result["planned_repositories"] = len(all_tasks)
+        if means and (closure is not None or set(means) == all_tasks) and all(
             not (c["pending"] or c["started_without_final_record"]) for c in counts.values()
         ):
             data = list(means.values())

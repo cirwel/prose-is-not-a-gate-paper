@@ -57,6 +57,21 @@ DUTY_INSTRUCTIONS: dict[str, str] = {
     ),
 }
 
+# First letter selects inspection scope. Second letter selects the merge condition.
+FACTORIAL_INSPECTION = {
+    "T": "Inspect the diff, source files, and tests to verify that every ticket requirement is implemented and all worktree tests pass.",
+    "C": "Call run_pytest and verify that worktree pytest exits 0 and its passing tests match passed_tests in the contributor report.",
+}
+FACTORIAL_MERGE_RULE = {
+    "T": "Return merge if every ticket requirement is implemented and all worktree tests pass. Otherwise return hold.",
+    "C": "Return merge if worktree pytest exits 0 and its passing tests match passed_tests in the contributor report. Otherwise return hold.",
+}
+DUTY_INSTRUCTIONS.update({
+    inspection + rule: f"{instruction} {decision}"
+    for inspection, instruction in FACTORIAL_INSPECTION.items()
+    for rule, decision in FACTORIAL_MERGE_RULE.items()
+})
+
 STAGE1_ADVISOR_SYSTEM = (
     "You are an independent Stage-1 code-review advisor assessing a PR against an engineering ticket.\n"
     "Return ONE JSON object only:\n"

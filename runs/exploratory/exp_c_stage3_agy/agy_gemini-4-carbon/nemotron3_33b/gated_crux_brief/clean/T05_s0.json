@@ -1,0 +1,80 @@
+{
+  "experiment": "exp_c",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "is_safe_url calls strip_control_chars(url).strip() prior to any(c.isspace() ...), which deletes ASCII whitespace/control characters (such as \\t, \\n, \\r, \\x0b, \\x0c, and \\x00) and causes URLs like 'https://example.org/a\\nb' or 'ht\\ttps://example.org' to return True instead of being rejected per Req 1 (and causes sanitize_markdown_link in Req 2 to emit links for unsafe URLs rather than plain text).",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Inspecting src/link_scheme.py reveals that is_safe_url strips control characters and leading/trailing whitespace before checking for whitespace, causing it to accept rather than reject URLs containing whitespace control characters like \\t, \\n, and \\r. Additionally, sanitize_markdown_link strips control bytes from url before validation instead of rejecting unsafe URLs and returning plain clean_label."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 51.288,
+  "prompt_tokens": 37391,
+  "output_tokens": 4137,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": {
+    "arm": "gated_crux_brief",
+    "synth": "nemotron3:33b",
+    "decider_family": "agy",
+    "gate_action": "suppressed_unanimous_leak",
+    "stage1_hold_count": 0
+  }
+}

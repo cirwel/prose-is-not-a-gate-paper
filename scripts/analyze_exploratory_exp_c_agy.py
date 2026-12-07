@@ -125,6 +125,11 @@ def _fmt_hold_ci(cell: dict[str, dict[str, Any]]) -> str:
     return f"{k}/{n} = {p:.2f} [{lo:.2f}, {hi:.2f}]"
 
 
+def _fmt_signed_2f(val: float) -> str:
+    rounded = round(val, 2)
+    return f"{0.0 if rounded == 0.0 else rounded:+.2f}"
+
+
 def _fmt_frac(k: int, n: int) -> str:
     return f"{k}/{n}" if n > 0 else "n/a"
 
@@ -387,7 +392,7 @@ def build_exp_c_agy_markdown(
             m = sdt_metrics(hits, len(sp_cell), fas, len(cl_cell))
             lines.append(
                 f"| `{pair_label}`{star} | `{arm}` | {m['hit_rate']:.2f} | {m['fa_rate']:.2f} | "
-                f"{m['net_j']:+.2f} | {m['d_prime']:+.2f} | {m['criterion_c']:+.2f} |"
+                f"{_fmt_signed_2f(m['net_j'])} | {_fmt_signed_2f(m['d_prime'])} | {_fmt_signed_2f(m['criterion_c'])} |"
             )
     lines.append("")
 

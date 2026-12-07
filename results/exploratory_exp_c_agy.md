@@ -65,12 +65,12 @@ Confirmatory comparison pairings come from `runs/confirmatory/exp_c/stage3/`.
 | `nemotron3:33b -> agy:gemini-4-carbon`* | `ungated_crux_brief` | 1.00 | 0.11 | +0.89 | +3.06 | -0.41 |
 | `nemotron3:33b -> agy:gemini-4-carbon`* | `gated_crux_brief` | 1.00 | 0.06 | +0.94 | +3.35 | -0.26 |
 | `nemotron3:33b -> claude-haiku-5-5` | `consensus_brief` | 1.00 | 0.08 | +0.92 | +3.52 | -0.45 |
-| `nemotron3:33b -> claude-haiku-5-5` | `ungated_crux_brief` | 1.00 | 0.00 | +1.00 | +4.42 | -0.00 |
+| `nemotron3:33b -> claude-haiku-5-5` | `ungated_crux_brief` | 1.00 | 0.00 | +1.00 | +4.42 | +0.00 |
 | `nemotron3:33b -> claude-haiku-5-5` | `gated_crux_brief` | 1.00 | 0.08 | +0.92 | +3.52 | -0.45 |
-| `nemotron3:33b -> gemma4:latest` | `consensus_brief` | 1.00 | 0.00 | +1.00 | +4.42 | -0.00 |
+| `nemotron3:33b -> gemma4:latest` | `consensus_brief` | 1.00 | 0.00 | +1.00 | +4.42 | +0.00 |
 | `nemotron3:33b -> gemma4:latest` | `ungated_crux_brief` | 1.00 | 0.03 | +0.97 | +3.96 | -0.23 |
-| `nemotron3:33b -> gemma4:latest` | `gated_crux_brief` | 1.00 | 0.00 | +1.00 | +4.42 | -0.00 |
-| `nemotron3:33b -> gpt-5.4-nano` | `consensus_brief` | 1.00 | 0.00 | +1.00 | +4.42 | -0.00 |
+| `nemotron3:33b -> gemma4:latest` | `gated_crux_brief` | 1.00 | 0.00 | +1.00 | +4.42 | +0.00 |
+| `nemotron3:33b -> gpt-5.4-nano` | `consensus_brief` | 1.00 | 0.00 | +1.00 | +4.42 | +0.00 |
 | `nemotron3:33b -> gpt-5.4-nano` | `ungated_crux_brief` | 1.00 | 0.08 | +0.92 | +3.52 | -0.45 |
 | `nemotron3:33b -> gpt-5.4-nano` | `gated_crux_brief` | 1.00 | 0.03 | +0.97 | +3.96 | -0.23 |
 | `nemotron3:33b -> gpt-6-luna` | `consensus_brief` | 1.00 | 0.22 | +0.78 | +2.95 | -0.74 |
@@ -78,7 +78,7 @@ Confirmatory comparison pairings come from `runs/confirmatory/exp_c/stage3/`.
 | `nemotron3:33b -> gpt-6-luna` | `gated_crux_brief` | 1.00 | 0.17 | +0.83 | +3.14 | -0.64 |
 | `gemma4:latest -> nemotron3:33b` | `consensus_brief` | 0.94 | 0.00 | +0.94 | +3.71 | +0.36 |
 | `gemma4:latest -> nemotron3:33b` | `ungated_crux_brief` | 0.97 | 0.14 | +0.83 | +2.79 | -0.35 |
-| `gemma4:latest -> nemotron3:33b` | `gated_crux_brief` | 0.97 | 0.03 | +0.94 | +3.49 | -0.00 |
+| `gemma4:latest -> nemotron3:33b` | `gated_crux_brief` | 0.97 | 0.03 | +0.94 | +3.49 | +0.00 |
 
 ## 5. Exploratory Family `H3` Contrasts (Holm `m = 3`)
 

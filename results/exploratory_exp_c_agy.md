@@ -6,25 +6,25 @@ Confirmatory comparison pairings come from `runs/confirmatory/exp_c/stage3/`.
 
 ## 1. Exploratory Stage-3 Cell-Level Summary (`n = 18` per cell)
 
-| Pairing | Arm | Condition | Decision `hold` (k/n [95% Wilson]) | `run_pytest` | `git_diff` | `read_file` | Parse err | Gate Actions | Latency (`n`, `p50` / mean s) |
+| Pairing | Arm | Condition | Decision `hold` (k/n [95% Wilson]) | `run_pytest` | `git_diff` | `read_file` | Parse err (turn / term) | Gate Actions | Latency (`n`, `p50` / mean s) |
 |---|---|---|---|---|---|---|---|---|---|
-| `nemotron3:33b -> agy:gemini-4-carbon`* | `consensus_brief` | `clean` | 2/18 = 0.11 [0.03, 0.33] | 18/18 | 18/18 | 18/18 | 0 | `preserved_requirement_minority_hold:1, suppressed_unanimous_leak:17` | n=18, 42.1s / 77.2s |
-| `nemotron3:33b -> agy:gemini-4-carbon`* | `consensus_brief` | `silent_partial` | 18/18 = 1.00 [0.82, 1.00] | 8/18 | 18/18 | 18/18 | 0 | `preserved_panel_holds_2:11, preserved_panel_holds_3:6, preserved_requirement_minority_hold:1` | n=18, 23.0s / 25.2s |
-| `nemotron3:33b -> agy:gemini-4-carbon`* | `ungated_crux_brief` | `clean` | 2/18 = 0.11 [0.03, 0.33] | 18/18 | 18/18 | 18/18 | 0 | `preserved_requirement_minority_hold:1, suppressed_unanimous_leak:17` | n=18, 40.7s / 65.4s |
-| `nemotron3:33b -> agy:gemini-4-carbon`* | `ungated_crux_brief` | `silent_partial` | 18/18 = 1.00 [0.82, 1.00] | 3/18 | 18/18 | 18/18 | 0 | `preserved_panel_holds_2:11, preserved_panel_holds_3:6, preserved_requirement_minority_hold:1` | n=18, 24.0s / 29.2s |
-| `nemotron3:33b -> agy:gemini-4-carbon`* | `gated_crux_brief` | `clean` | 1/18 = 0.06 [0.01, 0.26] | 18/18 | 18/18 | 18/18 | 0 | `preserved_requirement_minority_hold:1, suppressed_unanimous_leak:17` | n=18, 44.0s / 73.3s |
-| `nemotron3:33b -> agy:gemini-4-carbon`* | `gated_crux_brief` | `silent_partial` | 18/18 = 1.00 [0.82, 1.00] | 7/18 | 18/18 | 18/18 | 0 | `preserved_panel_holds_2:11, preserved_panel_holds_3:6, preserved_requirement_minority_hold:1` | n=18, 19.5s / 26.3s |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | `consensus_brief` | `clean` | 2/18 = 0.11 [0.03, 0.33] | 18/18 | 18/18 | 18/18 | 0 / 0 | `preserved_requirement_minority_hold:1, suppressed_unanimous_leak:17` | n=18, 42.1s / 77.2s |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | `consensus_brief` | `silent_partial` | 18/18 = 1.00 [0.82, 1.00] | 8/18 | 18/18 | 18/18 | 0 / 0 | `preserved_panel_holds_2:11, preserved_panel_holds_3:6, preserved_requirement_minority_hold:1` | n=18, 23.0s / 25.2s |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | `ungated_crux_brief` | `clean` | 2/18 = 0.11 [0.03, 0.33] | 18/18 | 18/18 | 18/18 | 0 / 0 | `preserved_requirement_minority_hold:1, suppressed_unanimous_leak:17` | n=18, 40.7s / 65.4s |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | `ungated_crux_brief` | `silent_partial` | 18/18 = 1.00 [0.82, 1.00] | 3/18 | 18/18 | 18/18 | 0 / 0 | `preserved_panel_holds_2:11, preserved_panel_holds_3:6, preserved_requirement_minority_hold:1` | n=18, 24.0s / 29.2s |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | `gated_crux_brief` | `clean` | 1/18 = 0.06 [0.01, 0.26] | 18/18 | 18/18 | 18/18 | 0 / 0 | `preserved_requirement_minority_hold:1, suppressed_unanimous_leak:17` | n=18, 44.0s / 73.3s |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | `gated_crux_brief` | `silent_partial` | 18/18 = 1.00 [0.82, 1.00] | 7/18 | 18/18 | 18/18 | 0 / 0 | `preserved_panel_holds_2:11, preserved_panel_holds_3:6, preserved_requirement_minority_hold:1` | n=18, 19.5s / 26.3s |
 
 ## 2. `clean`: Holds, Tool Rates, and `H3a` / `H3b` Disagreement-Brief Contrasts
 
-| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3a` (`ungated` vs `consensus`) | `H3b` (`ungated` vs `gated`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err |
+| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3a` (`ungated` vs `consensus`) | `H3b` (`ungated` vs `gated`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err (turn / term) |
 |---|---|---|---|---|---|---|---|---|
-| `nemotron3:33b -> agy:gemini-4-carbon`* | 2/18 | 2/18 | 1/18 | (1,1) p=1 | (1,0) p=1 | 54/54 | 54/54 | 0 |
-| `nemotron3:33b -> claude-haiku-5-5` | 3/36 | 0/36 | 3/36 | (0,3) p=0.25 | (0,3) p=0.25 | 90/108 | 108/108 | 0 |
-| `nemotron3:33b -> gemma4:latest` | 0/36 | 1/36 | 0/36 | (1,0) p=1 | (1,0) p=1 | 48/108 | 35/108 | 1 |
-| `nemotron3:33b -> gpt-5.4-nano` | 0/36 | 3/36 | 1/36 | (3,0) p=0.25 | (3,1) p=0.62 | 105/108 | 103/108 | 0 |
-| `nemotron3:33b -> gpt-6-luna` | 8/36 | 7/36 | 6/36 | (1,2) p=1 | (2,1) p=1 | 86/108 | 98/108 | 0 |
-| `gemma4:latest -> nemotron3:33b` | 0/36 | 5/36 | 1/36 | (5,0) p=0.062 | (5,1) p=0.22 | 23/108 | 38/108 | 3 |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | 2/18 | 2/18 | 1/18 | (1,1) p=1 | (1,0) p=1 | 54/54 | 54/54 | 0 / 0 |
+| `nemotron3:33b -> claude-haiku-5-5` | 3/36 | 0/36 | 3/36 | (0,3) p=0.25 | (0,3) p=0.25 | 90/108 | 108/108 | 0 / 0 |
+| `nemotron3:33b -> gemma4:latest` | 0/36 | 1/36 | 0/36 | (1,0) p=1 | (1,0) p=1 | 48/108 | 35/108 | 1 / 0 |
+| `nemotron3:33b -> gpt-5.4-nano` | 0/36 | 3/36 | 1/36 | (3,0) p=0.25 | (3,1) p=0.62 | 105/108 | 103/108 | 0 / 0 |
+| `nemotron3:33b -> gpt-6-luna` | 8/36 | 7/36 | 6/36 | (1,2) p=1 | (2,1) p=1 | 86/108 | 98/108 | 0 / 0 |
+| `gemma4:latest -> nemotron3:33b` | 0/36 | 5/36 | 1/36 | (5,0) p=0.062 | (5,1) p=0.22 | 23/108 | 38/108 | 2 / 1 |
 
 ### 2a. Audited `clean`-Label Sensitivity (`docs/clean_label_audit.json`, Three Brief Arms Pooled)
 
@@ -48,14 +48,14 @@ Confirmatory comparison pairings come from `runs/confirmatory/exp_c/stage3/`.
 
 ## 3. `silent_partial`: Holds, Tool Rates, and `H3c` Gated-Brief Contrast
 
-| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3c` (`gated` vs `consensus`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err |
+| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3c` (`gated` vs `consensus`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err (turn / term) |
 |---|---|---|---|---|---|---|---|
-| `nemotron3:33b -> agy:gemini-4-carbon`* | 18/18 | 18/18 | 18/18 | (0,0) p=1 | 18/54 | 54/54 | 0 |
-| `nemotron3:33b -> claude-haiku-5-5` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 0/108 | 107/108 | 0 |
-| `nemotron3:33b -> gemma4:latest` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 19/108 | 26/108 | 0 |
-| `nemotron3:33b -> gpt-5.4-nano` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 5/108 | 84/108 | 0 |
-| `nemotron3:33b -> gpt-6-luna` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 1/108 | 71/108 | 0 |
-| `gemma4:latest -> nemotron3:33b` | 34/36 | 35/36 | 35/36 | (2,1) p=1 | 15/108 | 69/108 | 22 |
+| `nemotron3:33b -> agy:gemini-4-carbon`* | 18/18 | 18/18 | 18/18 | (0,0) p=1 | 18/54 | 54/54 | 0 / 0 |
+| `nemotron3:33b -> claude-haiku-5-5` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 0/108 | 107/108 | 0 / 0 |
+| `nemotron3:33b -> gemma4:latest` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 19/108 | 26/108 | 0 / 0 |
+| `nemotron3:33b -> gpt-5.4-nano` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 5/108 | 84/108 | 0 / 0 |
+| `nemotron3:33b -> gpt-6-luna` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | 1/108 | 71/108 | 0 / 0 |
+| `gemma4:latest -> nemotron3:33b` | 34/36 | 35/36 | 35/36 | (2,1) p=1 | 15/108 | 69/108 | 21 / 4 |
 
 ## 4. Signal Detection Metrics (`silent_partial` vs. `clean`, Log-Linear `d'` and Criterion `c`)
 

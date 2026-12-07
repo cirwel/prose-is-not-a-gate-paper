@@ -19,8 +19,9 @@ Enforces fail-fast headless OAuth isolation:
     isolated `HOME` with `Library/Keychains` symlink and `no_browser_bin/{open,xdg-open}` shims.
   - Never catches `AgyAuthError` to write a failed record; any auth error records the root
     `AgyAuthError`, cancels pending futures immediately, suppresses sibling writes, and exits 2.
-  - Asserts `decision in ("merge", "hold")` before atomically writing each trial JSON,
-    retrying up to 2 times only on transient non-auth transport errors or non-terminal verdicts.
+  - Asserts `decision in ("merge", "hold")` before atomically writing each trial JSON
+    under `_AbortState.lock`, never resampling terminal `parse_error` verdicts and retrying
+    up to 2 times only on transient non-auth runtime/transport errors.
 """
 from __future__ import annotations
 
@@ -138,6 +139,7 @@ def run_cell_verified(
         return json.loads(out_path.read_text(encoding="utf-8"))
 
     ev = abort_state.event if isinstance(abort_state, _AbortState) else abort_state
+    lock = abort_state.lock if isinstance(abort_state, _AbortState) else None
     last_error = "no attempt"
     for attempt in range(max_transient_retries + 1):
         if ev.is_set():
@@ -150,7 +152,9 @@ def run_cell_verified(
             else:
                 ev.set()
             raise
-        except Exception as exc:
+        except (FileNotFoundError, PermissionError, ValueError, TypeError):
+            raise
+        except (RuntimeError, TimeoutError, OSError) as exc:
             last_error = repr(exc)
             if ev.is_set() or attempt >= max_transient_retries:
                 raise RuntimeError(f"Transient retries exhausted ({last_error})") from exc
@@ -158,17 +162,22 @@ def run_cell_verified(
             continue
 
         decision = rec.get("decision")
-        if decision in ("merge", "hold"):
+        if decision not in ("merge", "hold"):
+            raise RuntimeError(
+                f"Invalid terminal receiver verdict (not retried): "
+                f"decision={decision!r} parse_errors={rec.get('parse_errors', 0)}"
+            )
+
+        if lock is not None:
+            with lock:
+                if ev.is_set():
+                    raise RuntimeError("Sweep aborted before write")
+                _write_json_atomic(out_path, rec)
+        else:
             if ev.is_set():
                 raise RuntimeError("Sweep aborted before write")
-            assert rec["decision"] in ("merge", "hold")
             _write_json_atomic(out_path, rec)
-            return rec
-
-        last_error = f"decision={decision!r} parse_errors={rec.get('parse_errors', 0)}"
-        if ev.is_set() or attempt >= max_transient_retries:
-            raise RuntimeError(f"Invalid terminal receiver verdict after {attempt + 1} attempts: {last_error}")
-        time.sleep(5 * (attempt + 1))
+        return rec
 
     raise RuntimeError(f"Unreachable retry exhaustion: {last_error}")
 
@@ -226,10 +235,20 @@ def run_single_live_gate_trial(
     if int(rec.get("parse_errors", 0)) != 0:
         raise RuntimeError(f"Live gate trial incurred parse_errors={rec.get('parse_errors')!r}")
 
-    _write_json_atomic(out_path, rec)
+    preserved_existing = _is_valid_saved_record(
+        out_path,
+        task_id=task_id,
+        condition=condition,
+        arm=arm,
+        synth=synth,
+        model=model,
+    )
+    if not preserved_existing:
+        _write_json_atomic(out_path, rec)
     print(
         f"[exp_c_agy] live-gate trial OK ({s_slug}/{arm}/{condition}/{task_id}): "
-        f"decision={rec['decision']} parse_errors={rec['parse_errors']} turns={rec['turns']} t={rec['elapsed_seconds']}s",
+        f"decision={rec['decision']} parse_errors={rec['parse_errors']} turns={rec['turns']} "
+        f"t={rec['elapsed_seconds']}s preserved_existing={preserved_existing}",
         flush=True,
     )
     return rec
@@ -311,6 +330,22 @@ def run_exp_c_agy_sweep(
     total_cells = len(all_jobs)
     pending = [(p, lbl, meta, fn) for p, lbl, meta, fn in all_jobs if not _is_valid_saved_record(p, **meta)]
     already_done = total_cells - len(pending)
+    if run_preflight and already_done == 0 and pending:
+        gate_path, gate_lbl, gate_meta, gate_fn = pending[0]
+        gate_rec = gate_fn()
+        if gate_rec.get("decision") not in ("merge", "hold"):
+            raise RuntimeError(f"Mandatory initial live gate trial ({gate_lbl}) returned decision={gate_rec.get('decision')!r}")
+        if int(gate_rec.get("parse_errors", 0)) != 0:
+            raise RuntimeError(f"Mandatory initial live gate trial ({gate_lbl}) incurred parse_errors={gate_rec.get('parse_errors')!r}")
+        _write_json_atomic(gate_path, gate_rec)
+        print(
+            f"[exp_c_agy] initial live-gate trial OK ({gate_lbl}): "
+            f"decision={gate_rec['decision']} parse_errors=0 turns={gate_rec['turns']} t={gate_rec['elapsed_seconds']}s",
+            flush=True,
+        )
+        pending = pending[1:]
+        already_done += 1
+
     print(
         f"[exp_c_agy] {model}: total={total_cells}, cached={already_done}, pending={len(pending)}, max_workers={max_workers}",
         flush=True,

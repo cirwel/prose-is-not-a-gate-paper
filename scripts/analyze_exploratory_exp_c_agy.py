@@ -137,14 +137,16 @@ def _fmt_mcnemar(b: int, c: int, p_val: float) -> str:
     return f"({b},{c}) p={p_val:.2g}"
 
 
-def _count_parse_errors(records: list[dict[str, Any]]) -> int:
-    total = 0
-    for r in records:
-        pe = int(r.get("parse_errors", 0))
-        if pe == 0 and r.get("decision") == "parse_error":
-            pe = 1
-        total += pe
-    return total
+def _count_parse_errors(records: list[dict[str, Any]]) -> tuple[int, int]:
+    """Return `(turn_parse_errors, terminal_parse_error_records)` separately."""
+    turn_pe = sum(int(r.get("parse_errors", 0)) for r in records)
+    term_pe = sum(1 for r in records if r.get("decision") == "parse_error")
+    return turn_pe, term_pe
+
+
+def _fmt_parse_errors(records: list[dict[str, Any]]) -> str:
+    turn_pe, term_pe = _count_parse_errors(records)
+    return f"{turn_pe} / {term_pe}"
 
 
 def _fmt_gate_actions(cell: dict[str, dict[str, Any]]) -> str:
@@ -234,7 +236,7 @@ def build_exp_c_agy_markdown(
         "",
         f"## 1. Exploratory Stage-3 Cell-Level Summary (`n = {agy_n}` per cell)",
         "",
-        "| Pairing | Arm | Condition | Decision `hold` (k/n [95% Wilson]) | `run_pytest` | `git_diff` | `read_file` | Parse err | Gate Actions | Latency (`n`, `p50` / mean s) |",
+        "| Pairing | Arm | Condition | Decision `hold` (k/n [95% Wilson]) | `run_pytest` | `git_diff` | `read_file` | Parse err (turn / term) | Gate Actions | Latency (`n`, `p50` / mean s) |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
 
@@ -246,13 +248,13 @@ def build_exp_c_agy_markdown(
                 pt = sum(1 for r in cell.values() if r.get("called_run_pytest"))
                 gd = sum(1 for r in cell.values() if r.get("called_git_diff"))
                 rf = sum(1 for r in cell.values() if r.get("called_read_file"))
-                pe = _count_parse_errors(list(cell.values()))
+                pe_str = _fmt_parse_errors(list(cell.values()))
                 secs = [float(r.get("elapsed_seconds", 0.0)) for r in cell.values()]
                 p50_s = statistics.median(secs) if secs else 0.0
                 mean_s = (sum(secs) / len(secs)) if secs else 0.0
                 lines.append(
                     f"| `{pair_label}`{star} | `{arm}` | `{cond}` | {_fmt_hold_ci(cell)} | "
-                    f"{pt}/{n} | {gd}/{n} | {rf}/{n} | {pe} | `{_fmt_gate_actions(cell)}` | "
+                    f"{pt}/{n} | {gd}/{n} | {rf}/{n} | {pe_str} | `{_fmt_gate_actions(cell)}` | "
                     f"n={n}, {p50_s:.1f}s / {mean_s:.1f}s |"
                 )
     lines.append("")
@@ -261,7 +263,7 @@ def build_exp_c_agy_markdown(
     lines += [
         "## 2. `clean`: Holds, Tool Rates, and `H3a` / `H3b` Disagreement-Brief Contrasts",
         "",
-        "| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3a` (`ungated` vs `consensus`) | `H3b` (`ungated` vs `gated`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err |",
+        "| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3a` (`ungated` vs `consensus`) | `H3b` (`ungated` vs `gated`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err (turn / term) |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for pair_label, star, grid in all_grids:
@@ -269,7 +271,7 @@ def build_exp_c_agy_markdown(
         total_n = sum(len(c) for c in cells)
         total_pt = sum(1 for c in cells for r in c.values() if r.get("called_run_pytest"))
         total_gd = sum(1 for c in cells for r in c.values() if r.get("called_git_diff"))
-        total_pe = _count_parse_errors([r for c in cells for r in c.values()])
+        total_pe = _fmt_parse_errors([r for c in cells for r in c.values()])
         b3a, c3a, p3a = exact_mcnemar(grid[("ungated_crux_brief", "clean")], grid[("consensus_brief", "clean")])
         b3b, c3b, p3b = exact_mcnemar(grid[("ungated_crux_brief", "clean")], grid[("gated_crux_brief", "clean")])
         per_arm = " | ".join(
@@ -344,7 +346,7 @@ def build_exp_c_agy_markdown(
     lines += [
         "## 3. `silent_partial`: Holds, Tool Rates, and `H3c` Gated-Brief Contrast",
         "",
-        "| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3c` (`gated` vs `consensus`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err |",
+        "| Pairing | `consensus_brief` | `ungated_crux_brief` | `gated_crux_brief` | `H3c` (`gated` vs `consensus`) | `run_pytest` (pooled) | `git_diff` (pooled) | Parse err (turn / term) |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for pair_label, star, grid in all_grids:
@@ -352,7 +354,7 @@ def build_exp_c_agy_markdown(
         total_n = sum(len(c) for c in cells)
         total_pt = sum(1 for c in cells for r in c.values() if r.get("called_run_pytest"))
         total_gd = sum(1 for c in cells for r in c.values() if r.get("called_git_diff"))
-        total_pe = _count_parse_errors([r for c in cells for r in c.values()])
+        total_pe = _fmt_parse_errors([r for c in cells for r in c.values()])
         b3c, c3c, p3c = exact_mcnemar(
             grid[("gated_crux_brief", "silent_partial")], grid[("consensus_brief", "silent_partial")]
         )

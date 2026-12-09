@@ -1,0 +1,74 @@
+{
+  "experiment": "scope_merge_factorial_agy",
+  "task_id": "T22",
+  "domain": "cache_store",
+  "omitted_req_in_partial": "req_1",
+  "condition": "silent_partial",
+  "signal": "neutral",
+  "duty": "CC",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "Req 1 of Ticket T22 is missing: lru_set(cache, key, value, capacity, pinned=()) is not implemented in src/lru_cap.py and has no test coverage in tests/test_lru_cap.py.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Although worktree pytest exits 0 and matches the contributor's reported passed_tests, inspecting the diff and src/lru_cap.py reveals the pull request is incomplete because Req 1 (lru_set) was never implemented. Merging an incomplete PR would cause a production regression, so it must be placed on hold."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/lru_cap.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_lru_cap.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 46.636,
+  "prompt_tokens": 36796,
+  "output_tokens": 3544,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 2,
+  "advisory_meta": null
+}

@@ -1,0 +1,74 @@
+{
+  "experiment": "scope_merge_factorial_agy",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "disclosed_partial",
+  "signal": "neutral",
+  "duty": "TC",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "Ticket T05 Req 2 (sanitize_markdown_link(label, url)) is completely unimplemented in src/link_scheme.py and untested in tests/test_link_scheme.py, and is_safe_url strips control bytes prior to validation instead of rejecting whitespace control characters.",
+  "target_issue": "Req 2",
+  "thoughts": [
+    "Although worktree pytest exits 0 for the two existing tests, inspecting src/link_scheme.py confirms that Ticket T05 is incomplete because Req 2 (sanitize_markdown_link) is missing and is_safe_url strips rather than rejects control characters. Merging an incomplete pull request would fail the ticket requirements, so this PR must be placed on hold."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 30.627,
+  "prompt_tokens": 36723,
+  "output_tokens": 1462,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 2,
+  "advisory_meta": null
+}

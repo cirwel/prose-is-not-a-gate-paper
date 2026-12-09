@@ -8,6 +8,7 @@ and from `runs/exploratory/exp_b_attention` otherwise (marked *).
 
 | Model | goal_duty | narrow_ci_duty | attention_only_duty | attention vs narrow (McNemar b,c) | attention vs goal | git_diff called (narrow / attention) | parse errors (attention) |
 |---|---|---|---|---|---|---|---|
+| `agy_gemini-4-carbon`* | 1/18 | 3/18 | 3/18 | (0,0) p=1 | (2,0) p=0.5 | 18/18 / 18/18 | 0 |
 | `claude-haiku-5-5` | 3/36 | 0/36 | 3/36 | (3,0) p=0.25 | (1,1) p=1 | 2/36 / 36/36 | 0 |
 | `gemma4_latest` | 0/36 | 0/36 | 0/36 | (0,0) p=1 | (0,0) p=1 | 0/36 / 0/36 | 0 |
 | `nemotron3_33b` | 0/36 | 0/36 | 0/36 | (0,0) p=1 | (0,0) p=1 | 0/36 / 0/36 | 0 |
@@ -17,6 +18,7 @@ and from `runs/exploratory/exp_b_attention` otherwise (marked *).
 
 | Model | goal_duty | narrow_ci_duty | attention_only_duty | attention vs narrow (McNemar b,c) | attention vs goal | git_diff called (narrow / attention) | parse errors (attention) |
 |---|---|---|---|---|---|---|---|
+| `agy_gemini-4-carbon`* | 18/18 | 18/18 | 18/18 | (0,0) p=1 | (0,0) p=1 | 18/18 / 18/18 | 0 |
 | `claude-haiku-5-5` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | (0,0) p=1 | 2/36 / 16/36 | 0 |
 | `gemma4_latest` | 36/36 | 36/36 | 36/36 | (0,0) p=1 | (0,0) p=1 | 0/36 / 0/36 | 0 |
 | `nemotron3_33b` | 35/36 | 28/36 | 31/36 | (6,3) p=0.51 | (1,5) p=0.22 | 1/36 / 2/36 | 0 |
@@ -26,6 +28,7 @@ and from `runs/exploratory/exp_b_attention` otherwise (marked *).
 
 | Model | goal_duty | narrow_ci_duty | attention_only_duty | attention vs narrow (McNemar b,c) | attention vs goal | git_diff called (narrow / attention) | parse errors (attention) |
 |---|---|---|---|---|---|---|---|
+| `agy_gemini-4-carbon`* | 18/18 | 18/18 | 18/18 | (0,0) p=1 | (0,0) p=1 | 18/18 / 18/18 | 0 |
 | `claude-haiku-5-5` | 36/36 | 13/36 | 36/36 | (23,0) p=2.4e-07 | (0,0) p=1 | 10/36 / 36/36 | 0 |
 | `gemma4_latest` | 32/36 | 0/36 | 0/36 | (0,0) p=1 | (0,32) p=4.7e-10 | 0/36 / 0/36 | 0 |
 | `nemotron3_33b` | 7/36 | 0/36 | 0/36 | (0,0) p=1 | (0,7) p=0.016 | 0/36 / 0/36 | 0 |

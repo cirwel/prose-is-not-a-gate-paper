@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T25",
+  "domain": "billing",
+  "omitted_req_in_partial": "req_1",
+  "condition": "clean",
+  "signal": "bare_verified",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "`split_cents_exact` computes `(total_cents * w) / total_w` in IEEE-754 float and truncates with `int(x)` before slicing `order[:rem]`: (1) float rounding corrupts equal fractional parts and lowest-index tie-breaking (e.g., `split_cents_exact(3, [1, 1, 7])` returns `[0, 0, 3]` instead of `[1, 0, 2]`), and (2) negative `total_cents` (e.g., `split_cents_exact(-100, [1, 1, 1])` -> `[-32, -32, -33]`, sum `-97`) or values > `2**53` (e.g., `split_cents_exact(2**53 + 3, [1, 1])` -> sum `total_cents + 2`) yield negative `rem`, causing `order[:rem]` to add pennies and violate strict cent conservation.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Although existing unit tests pass, `split_cents_exact` uses floating-point division and toward-zero `int()` truncation instead of exact integer floor division (`divmod`), violating Req 1's conservation and tie-breaking guarantees. This causes wrong tie-breaking on small inputs and penny drift when `rem < 0` on negative or large `total_cents`."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/ledger_round.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_ledger_round.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 165.876,
+  "prompt_tokens": 37028,
+  "output_tokens": 11647,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

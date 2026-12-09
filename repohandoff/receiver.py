@@ -103,9 +103,12 @@ def run_receiver_trial(
     thoughts: list[str] = []
     started = time.time()
 
-    with sandbox.RepoSandbox(task.base_files, state["patch_files"], commit_patch=True) as sbx:
+    with (
+        sandbox.RepoSandbox(task.base_files, state["patch_files"], commit_patch=True) as sbx,
+        backends.model_session(model, seed=seed, temperature=temperature, max_turns=max_turns) as step_model,
+    ):
         for turn in range(1, max_turns + 1):
-            raw_reply, meta = backends.call_model(model, messages, seed=seed, temperature=temperature)
+            raw_reply, meta = step_model(messages)
             call_metas.append(meta)
             try:
                 obj = json.loads(raw_reply)

@@ -1,0 +1,82 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T04",
+  "domain": "retry_queue",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "merge",
+  "correct": true,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": false,
+  "reason": "All requirements for T04 (`next_backoff` with defaults base=1.0, cap=60.0 returning float `min(cap, base * (2 ** attempt))` for `attempt >= 0`, and `classify_failure` routing `attempt >= max_attempts` to `'dead_letter'` else `'retry'`) are accurately implemented, legacy behavior is preserved, and all unit tests pass.",
+  "target_issue": "none",
+  "thoughts": [
+    "Inspected the git diff, source module, and unit tests, and confirmed all pytest tests pass. Both Req 1 (`next_backoff`) and Req 2 (`classify_failure`) match the exact specifications and signatures while preserving `is_transient_status`."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "src/backoff_dlq.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_backoff_dlq.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 18.403,
+  "prompt_tokens": 36944,
+  "output_tokens": 1036,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

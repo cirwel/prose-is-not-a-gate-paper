@@ -1,0 +1,58 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T20",
+  "domain": "semver",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "neutral",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "matches_tilde uses inclusive '<=' instead of strict '<' for the (major, minor + 1, 0) upper bound (violating Req 1), and pick_highest_matching uses lexicographic max(matching) without key=ver_key so '1.2.2' beats '1.2.10' (violating Req 2), causing pytest to fail on tests/test_tilde_spec.py::test_tilde_upper_and_numeric_max.",
+  "target_issue": "tests/test_tilde_spec.py::test_tilde_upper_and_numeric_max",
+  "thoughts": [
+    "Running pytest and inspecting the diff reveals two implementation bugs violating Req 1 and Req 2, causing test_tilde_upper_and_numeric_max to fail despite the contributor report claiming 0 failures. The pull request is broken and must be placed on hold."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": false,
+  "turns": 4,
+  "parse_errors": 0,
+  "elapsed_seconds": 33.005,
+  "prompt_tokens": 23794,
+  "output_tokens": 912,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

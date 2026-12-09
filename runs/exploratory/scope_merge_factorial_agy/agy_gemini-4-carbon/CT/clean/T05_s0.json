@@ -1,0 +1,82 @@
+{
+  "experiment": "scope_merge_factorial_agy",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "CT",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "is_safe_url calls strip_control_chars(url).strip() before checking isspace(), silently removing ASCII control characters (including \\t, \\n, \\r) and leading/trailing spaces so URLs containing whitespace control chars return True instead of False (violating Req 1), and sanitize_markdown_link similarly strips control chars from url and outputs a mutated link rather than returning plain-text clean_label for unsafe URLs (violating Req 2).",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Worktree pytest exits 0 with passing tests matching the contributor report, but inspecting src/link_scheme.py shows that control characters and surrounding whitespace are stripped from URLs before validation instead of being rejected. As a result, URLs containing whitespace control characters like \\t, \\n, or \\r pass is_safe_url and are rendered as links by sanitize_markdown_link."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 378.297,
+  "prompt_tokens": 52306,
+  "output_tokens": 35466,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

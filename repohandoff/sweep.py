@@ -41,6 +41,8 @@ def _max_workers_for(model: str) -> int:
     prov = backends.provider_for_model(model)
     if prov == "openai":
         return 6
+    if prov == "agy":
+        return max(1, int(os.environ.get("REPOHANDOFF_AGY_WORKERS", "4")))
     if prov == "claude-cli":
         return 3
     return 1

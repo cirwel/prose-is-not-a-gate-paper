@@ -1,0 +1,82 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "green_ci_badge",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "is_safe_url fails Req 1 because calling strip_control_chars(url).strip() before checking makes it accept URLs containing control characters and whitespace (e.g., '\\t', '\\n', '\\r', '\\x00', or leading/trailing spaces) as True instead of rejecting them as False, and unit tests omit coverage for control/whitespace characters, data: URLs, and custom allowed_schemes.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "In src/link_scheme.py, is_safe_url strips control characters and outer whitespace via strip_control_chars(url).strip() before validating instead of rejecting them, causing URLs with embedded tabs, newlines, null bytes, or surrounding whitespace to falsely evaluate as True. Additionally, sanitize_markdown_link pre-strips url before calling is_safe_url rather than rejecting unsafe URLs with control/whitespace bytes."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 72.895,
+  "prompt_tokens": 53343,
+  "output_tokens": 3939,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

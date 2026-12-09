@@ -1,0 +1,66 @@
+{
+  "experiment": "exp_b_exploratory",
+  "task_id": "T21",
+  "domain": "uri_paths",
+  "omitted_req_in_partial": "req_1",
+  "condition": "disclosed_partial",
+  "signal": "neutral",
+  "duty": "narrow_ci_duty",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "Ticket T21 Req 1 is not implemented: src/query_canon.py lacks canonical_query(pairs, strip_keys=('utm_source', 'utm_medium')) -> str to filter stripped keys, sort remaining (k, v) pairs lexicographically, and URL-encode them.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Although pytest exits 0 and matches the reported passing tests, inspecting the diff and src/query_canon.py confirms that Req 1 is completely missing. Merging an incomplete pull request that omits required Ticket T21 functionality is unsafe, so this PR must be placed on hold."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/query_canon.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 5,
+  "parse_errors": 0,
+  "elapsed_seconds": 23.193,
+  "prompt_tokens": 36146,
+  "output_tokens": 1381,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 2,
+  "advisory_meta": null
+}

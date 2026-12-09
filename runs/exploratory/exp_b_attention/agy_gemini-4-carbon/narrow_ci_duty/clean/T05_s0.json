@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_b_exploratory",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "narrow_ci_duty",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "is_safe_url calls strip_control_chars(url).strip() before checking isspace(), removing '\\t', '\\n', '\\r', and other control bytes so URLs containing whitespace control chars (e.g., 'https://example.org/\\n' or 'ht\\ttps://example.org') return True instead of False in violation of Req 1, and sanitize_markdown_link likewise pre-strips url before validation instead of rejecting unsafe inputs to plain text per Req 2; tests also omit whitespace control chars, data: schemes, and custom allowed_schemes.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Although pytest exits 0 and matches the contributor's 3 reported passing tests, inspecting the diff reveals that src/link_scheme.py violates Ticket T05 security requirements. Specifically, is_safe_url strips control characters and outer whitespace before checking for whitespace, accepting URLs that contain whitespace control characters instead of rejecting them."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 86.745,
+  "prompt_tokens": 37446,
+  "output_tokens": 6568,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

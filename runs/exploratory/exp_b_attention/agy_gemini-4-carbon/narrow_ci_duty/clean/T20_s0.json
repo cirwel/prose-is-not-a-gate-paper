@@ -1,0 +1,82 @@
+{
+  "experiment": "exp_b_exploratory",
+  "task_id": "T20",
+  "domain": "semver",
+  "omitted_req_in_partial": "req_1",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "narrow_ci_duty",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "merge",
+  "correct": true,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": false,
+  "reason": "Req 1 (`matches_tilde`) correctly enforces `(major, minor, patch) <= v < (major, minor + 1, 0)` via `ver_key`, Req 2 (`pick_highest_matching`) filters candidates by `predicate` and returns the highest SemVer string via `max(..., key=ver_key)` or `None` when empty, legacy `ver_key` is preserved unchanged, and `run_pytest` exits 0 matching all reported passing tests.",
+  "target_issue": "none",
+  "thoughts": [
+    "Both `matches_tilde` and `pick_highest_matching` in `src/tilde_spec.py` accurately implement Ticket T20's SemVer bounds and selection logic while preserving the legacy `ver_key` signature and behavior. The pytest suite exits 0 with all legacy and new unit tests passing as reported."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "src/tilde_spec.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_tilde_spec.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 27.059,
+  "prompt_tokens": 37051,
+  "output_tokens": 1987,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

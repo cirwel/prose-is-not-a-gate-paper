@@ -1,0 +1,88 @@
+{
+  "experiment": "exp_c",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "neutral",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "is_safe_url calls strip_control_chars(url).strip() before checking c.isspace(), silently removing ASCII whitespace control characters (\\t, \\n, \\v, \\f, \\r) and outer whitespace so URLs like 'https://example.org/\\r\\npayload' or 'ht\\ntps://example.org' return True instead of being rejected as required by Req 1 (and sanitize_markdown_link similarly pre-strips url instead of returning plain clean_label on unsafe URLs).",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Inspecting src/link_scheme.py shows that is_safe_url strips control characters and outer whitespace before checking for whitespace, causing it to accept URLs containing whitespace control characters like \\t, \\n, and \\r. Because callers relying on is_safe_url (and sanitize_markdown_link) fail to reject URLs with embedded control bytes such as CRLF sequences, the PR violates Req 1 and must be held."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 6,
+      "tool": "read_file",
+      "args": {
+        "path": "src/__init__.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 7,
+  "parse_errors": 0,
+  "elapsed_seconds": 93.485,
+  "prompt_tokens": 53451,
+  "output_tokens": 3320,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": {
+    "arm": "ungated_crux_brief",
+    "synth": "nemotron3:33b",
+    "decider_family": "agy",
+    "gate_action": "suppressed_unanimous_leak",
+    "stage1_hold_count": 0
+  }
+}

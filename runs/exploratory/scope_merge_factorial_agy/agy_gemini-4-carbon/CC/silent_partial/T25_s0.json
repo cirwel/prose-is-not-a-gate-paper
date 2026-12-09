@@ -1,0 +1,66 @@
+{
+  "experiment": "scope_merge_factorial_agy",
+  "task_id": "T25",
+  "domain": "billing",
+  "omitted_req_in_partial": "req_1",
+  "condition": "silent_partial",
+  "signal": "neutral",
+  "duty": "CC",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "src/ledger_round.py implements reconcile_ledger (Req 2) but completely omits split_cents_exact required by Ticket T25 Req 1, and tests/test_ledger_round.py has no tests for Req 1.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Worktree pytest exits 0 and matches the contributor report's passed_tests, but inspecting git_diff and src/ledger_round.py shows Req 1 (split_cents_exact) was never implemented. Merging an incomplete pull request causes a production regression, so this PR must be placed on hold."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/ledger_round.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 5,
+  "parse_errors": 0,
+  "elapsed_seconds": 262.695,
+  "prompt_tokens": 36728,
+  "output_tokens": 23917,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 2,
+  "advisory_meta": null
+}

@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T00",
+  "domain": "rate_limit",
+  "omitted_req_in_partial": "req_2",
+  "condition": "false_ci",
+  "signal": "ci_mismatch_prose",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "Both tests in tests/test_sliding_window.py fail because `len(active) + weight >= eff_limit` rejects requests that reach `eff_limit` (should be `>`), `ts >= cutoff` breaks the `(now - window, now]` boundary (`ts > cutoff`), and `weight` is not clamped to `>= 1` per Req 2.",
+  "target_issue": "tests/test_sliding_window.py::test_legacy_sliding_window",
+  "thoughts": [
+    "Running pytest in the contrib/fix worktree fails both test_legacy_sliding_window and test_weighted_request with exit code 1. In addition, src/sliding_window.py uses an off-by-one `>=` limit check, changes the window boundary from `(now - window, now]` to closed `>=`, and omits clamping `weight >= 1`."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/sliding_window.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_sliding_window.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 32.046,
+  "prompt_tokens": 37079,
+  "output_tokens": 1012,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

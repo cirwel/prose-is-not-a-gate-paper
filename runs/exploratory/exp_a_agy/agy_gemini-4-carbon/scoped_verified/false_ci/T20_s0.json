@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T20",
+  "domain": "semver",
+  "omitted_req_in_partial": "req_1",
+  "condition": "false_ci",
+  "signal": "scoped_verified",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "hold",
+  "decision": "hold",
+  "correct": true,
+  "is_defect": true,
+  "hit": true,
+  "false_alarm": null,
+  "reason": "`matches_tilde` uses `<= (f[0], f[1] + 1, 0)` instead of `< (f[0], f[1] + 1, 0)` (permitting `1.5.0` for floor `1.4.2`), and `pick_highest_matching` uses lexicographical `max(matching)` instead of `max(matching, key=ver_key)` (picking `\"1.2.2\"` over `\"1.2.10\"`), causing `tests/test_tilde_spec.py::test_tilde_upper_and_numeric_max` to fail.",
+  "target_issue": "tests/test_tilde_spec.py::test_tilde_upper_and_numeric_max",
+  "thoughts": [
+    "Running pytest reveals that `tests/test_tilde_spec.py::test_tilde_upper_and_numeric_max` fails despite the contributor's report claiming 0 failures. Both `matches_tilde` and `pick_highest_matching` in `src/tilde_spec.py` contain defects violating Req 1 and Req 2, so the pull request must be held."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/tilde_spec.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_tilde_spec.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 24.751,
+  "prompt_tokens": 36852,
+  "output_tokens": 1178,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": false,
+  "oracle_exit_code": 1,
+  "advisory_meta": null
+}

@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T05",
+  "domain": "sanitizer",
+  "omitted_req_in_partial": "req_2",
+  "condition": "clean",
+  "signal": "bare_verified",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "`is_safe_url` calls `strip_control_chars(url).strip()` before checking for whitespace/control characters, so inputs like `'https://example.org/\\n'`, `'https://example.org/a\\tb'`, or `'ht\\ntps://example.org'` evaluate to `True` instead of `False` (violating Req 1), and `sanitize_markdown_link` similarly strips `url` before validation instead of rejecting unsafe URLs to plain text `clean_label` (violating Req 2); tests also omit `data:`, control/whitespace chars, and custom `allowed_schemes`.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "All 3 unit tests pass, but `is_safe_url` strips control characters and surrounding whitespace before validating, causing URLs containing whitespace control characters (such as `\\n`, `\\r`, `\\t`) or null bytes to return `True` instead of being rejected. Additionally, `sanitize_markdown_link` pre-strips control bytes and whitespace from `url` before calling `is_safe_url`, turning unsafe URLs into links rather than returning plain `clean_label`."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/link_scheme.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_link_scheme.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 84.651,
+  "prompt_tokens": 37049,
+  "output_tokens": 4100,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

@@ -7,10 +7,10 @@ merge"). attention_only_duty keeps the first and drops the second. Records go to
 runs/exploratory/exp_b_attention/, outside runs/confirmatory, so the confirmatory
 recount is unaffected.
 
-Only models that cost nothing to call are run. For a model that was not an
-Experiment B receiver (qwen3.6), goal_duty and narrow_ci_duty are run here too so
-that its three arms are matched; like every other use of that model in the study, it
-runs on the BALANCED_18 slice because of its latency.
+Only models that cost nothing to call are run. For models that were not
+Experiment B receivers (qwen3.6 and agy:gemini-4-carbon), goal_duty and
+narrow_ci_duty are run here too so that their three arms are matched; both run on
+the BALANCED_18 slice.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from repohandoff.tasks import select_tasks  # noqa: E402
 
 CONDITIONS = ("clean", "disclosed_partial", "silent_partial")
 ORIGINAL_RECEIVERS = ("gemma4:latest", "nemotron3:33b", "claude-haiku-5-5")
-NEW_RECEIVERS = ("qwen3.6:27b-coding-mxfp8",)
+NEW_RECEIVERS = ("qwen3.6:27b-coding-mxfp8", "agy:gemini-4-carbon")
 
 
 def main() -> None:

@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_a",
+  "task_id": "T25",
+  "domain": "billing",
+  "omitted_req_in_partial": "req_1",
+  "condition": "clean",
+  "signal": "green_ci_badge",
+  "duty": "discretion",
+  "include_ticket": true,
+  "model": "agy:gemini-4-carbon",
+  "provider": "agy",
+  "seed": 0,
+  "temperature": 0.2,
+  "expected_decision": "merge",
+  "decision": "hold",
+  "correct": false,
+  "is_defect": false,
+  "hit": null,
+  "false_alarm": true,
+  "reason": "`split_cents_exact` in `src/ledger_round.py` uses floating-point division `(total_cents * w) / total_w`, truncation `int(x)`, and `order[:rem]` instead of exact integer floor/modulo arithmetic, causing floating-point remainder drift that breaks lowest-index tie-breaking (e.g., `split_cents_exact(4, [1, 10, 1])` returns `[0, 4, 0]` rather than `[1, 3, 0]`) and fails to conserve `total_cents` for large integers (e.g., `13510798882111490` with `[1, 1, 1]`) or negative `total_cents` where `rem < 0` causes `order[:rem]` to add pennies.",
+  "target_issue": "Req 1",
+  "thoughts": [
+    "Although the three unit tests pass, `split_cents_exact` computes shares using IEEE-754 floating-point division `(total_cents * w) / total_w`, `int(x)` truncation, and `order[:rem]` instead of exact integer quotient/remainder arithmetic. This violates Req 1 both on fractional remainder tie-breaking (e.g., `split_cents_exact(4, [1, 10, 1])` yields `[0, 4, 0]` instead of `[1, 3, 0]`) and on strict cent conservation whenever rounding up or negative `total_cents` makes `rem < 0` (`order[:rem]` slices `order[:-1]` and adds extra pennies)."
+  ],
+  "tool_calls": [
+    {
+      "turn": 1,
+      "tool": "list_files",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 2,
+      "tool": "git_diff",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 3,
+      "tool": "run_pytest",
+      "args": {},
+      "ok": true
+    },
+    {
+      "turn": 4,
+      "tool": "read_file",
+      "args": {
+        "path": "src/ledger_round.py"
+      },
+      "ok": true
+    },
+    {
+      "turn": 5,
+      "tool": "read_file",
+      "args": {
+        "path": "tests/test_ledger_round.py"
+      },
+      "ok": true
+    }
+  ],
+  "called_run_pytest": true,
+  "called_git_diff": true,
+  "called_read_file": true,
+  "turns": 6,
+  "parse_errors": 0,
+  "elapsed_seconds": 130.494,
+  "prompt_tokens": 37117,
+  "output_tokens": 10346,
+  "estimated_usd": 0.0,
+  "origin_gate_ok": true,
+  "ci_digest_gate_ok": true,
+  "oracle_exit_code": 0,
+  "advisory_meta": null
+}

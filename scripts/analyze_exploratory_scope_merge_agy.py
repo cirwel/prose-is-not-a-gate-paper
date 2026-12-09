@@ -3,19 +3,21 @@
 for `agy:gemini-4-carbon` (`runs/exploratory/scope_merge_factorial_agy`).
 
 Computes:
-  1. Cell-level hold rates (with 95% Wilson CIs), tool call rates (`run_pytest`,
-     `git_diff`, `read_file`, `list_files`), turn/terminal parse error counts,
-     and turn/latency summaries (`n`, `p50`, mean).
+  1. Cell-level hold rates over valid binary decisions (with 95% Wilson CIs), tool call
+     rates (`run_pytest`, `git_diff`, `read_file`, `list_files`), turn/terminal parse
+     error counts, and turn/latency summaries (`n`, `p50`, mean).
   2. Paired 2x2 factorial main effects (inspection scope `T` vs `C`, merge condition
      `T` vs `C`), interaction `(TT - TC) - (CT - CC)`, and effect-size difference
      `TC - CT` (`n`, `p50`, mean, and 10,000-draw whole-task simultaneous 95% bootstrap
-     intervals), plus paired simple effects with exact McNemar `(b, c)` and two-sided `p`.
+     intervals over the 4 contrasts per condition/slice, explicitly flagging degenerate
+     zero-discordance ceiling/floor cells), plus paired simple effects with exact
+     McNemar `(b, c)` and two-sided `p`.
   3. Marginal and cell-level verification tool-use breakdown across inspection scope
      and merge rule factors.
   4. Audited `clean`-label sensitivity (`docs/clean_label_audit.json`) separating
      `DEVIATES` fixtures from non-deviating `clean` fixtures.
-  5. Signal-detection metrics (`silent_partial` vs all `clean` and non-deviating `clean`,
-     Hautus log-linear `d'` and criterion `c`).
+  5. Binary signal-detection metrics (`silent_partial` vs all `clean` and non-deviating
+     `clean` over valid binary verdicts, Hautus log-linear `d'` and criterion `c`).
 
 Standard library only. Writes `results/exploratory_scope_merge_factorial_agy.md` and
 prints it to stdout.
@@ -23,6 +25,7 @@ prints it to stdout.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import random
@@ -37,8 +40,25 @@ DEFAULT_EXP = ROOT / "runs" / "exploratory" / "scope_merge_factorial_agy"
 DEFAULT_AUDIT = ROOT / "docs" / "clean_label_audit.json"
 DEFAULT_OUT = ROOT / "results" / "exploratory_scope_merge_factorial_agy.md"
 
-CELLS: tuple[str, ...] = ("TT", "TC", "CT", "CC")
-CONDITIONS: tuple[str, ...] = ("clean", "disclosed_partial", "silent_partial")
+
+def _load_runner_constants() -> tuple[str, tuple[str, ...], tuple[str, ...], dict[str, str], dict[str, str]]:
+    runner_path = ROOT / "scripts" / "run_exploratory_scope_merge_agy.py"
+    spec = importlib.util.spec_from_file_location("_scope_merge_agy_runner", runner_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load runner constants from {runner_path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return (
+        str(mod.EXPERIMENT_NAME),
+        tuple(mod.CELLS),
+        tuple(mod.CONDITIONS),
+        dict(mod.FACTORIAL_INSPECTION),
+        dict(mod.FACTORIAL_MERGE_RULE),
+    )
+
+
+EXPERIMENT_NAME, CELLS, CONDITIONS, FACTORIAL_INSPECTION, FACTORIAL_MERGE_RULE = _load_runner_constants()
+VALID_AUDIT_VERDICTS: tuple[str, ...] = ("DEVIATES", "DISPUTED", "AMBIGUOUS", "CONFORMS")
 BOOTSTRAP_SEED = 20261205
 BOOTSTRAP_DRAWS = 10_000
 
@@ -73,27 +93,55 @@ SIMPLE_EFFECT_SPECS: tuple[tuple[str, str, str], ...] = (
 _STD_NORM = statistics.NormalDist(0.0, 1.0)
 
 
+def _is_real_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
 def load_cell(
     cell_dir: Path,
     *,
     expected_cond: str | None = None,
     expected_cell: str | None = None,
     expected_signal: str | None = "neutral",
+    expected_experiment: str | None = EXPERIMENT_NAME,
+    expected_model: str | None = None,
+    expected_seed: int | None = 0,
+    expected_include_ticket: bool | None = True,
 ) -> dict[str, dict[str, Any]]:
     if not cell_dir.is_dir():
         return {}
     out: dict[str, dict[str, Any]] = {}
     for p in sorted(cell_dir.glob("T*_s0.json")):
         rec = json.loads(p.read_text(encoding="utf-8"))
-        tid = str(rec["task_id"])
+        if not isinstance(rec, dict):
+            raise ValueError(f"{p}: expected JSON object")
+        stem_tid = p.name[: -len("_s0.json")]
+        tid = str(rec.get("task_id") or "")
+        if tid != stem_tid:
+            raise ValueError(f"{p}: filename stem task_id={stem_tid!r} != payload task_id={tid!r}")
+        if tid in out:
+            raise ValueError(f"{p}: duplicate task_id={tid!r}")
+        if expected_experiment is not None and rec.get("experiment") != expected_experiment:
+            raise ValueError(f"{p}: expected experiment={expected_experiment!r}, got {rec.get('experiment')!r}")
+        if expected_model is not None and rec.get("model") != expected_model:
+            raise ValueError(f"{p}: expected model={expected_model!r}, got {rec.get('model')!r}")
         if expected_cond is not None and rec.get("condition") != expected_cond:
             raise ValueError(f"{p}: expected condition={expected_cond!r}, got {rec.get('condition')!r}")
         if expected_cell is not None and rec.get("duty") != expected_cell:
             raise ValueError(f"{p}: expected duty={expected_cell!r}, got {rec.get('duty')!r}")
         if expected_signal is not None and rec.get("signal") != expected_signal:
             raise ValueError(f"{p}: expected signal={expected_signal!r}, got {rec.get('signal')!r}")
+        if expected_seed is not None and rec.get("seed") != expected_seed:
+            raise ValueError(f"{p}: expected seed={expected_seed!r}, got {rec.get('seed')!r}")
+        if expected_include_ticket is not None and rec.get("include_ticket") is not expected_include_ticket:
+            raise ValueError(
+                f"{p}: expected include_ticket={expected_include_ticket!r}, got {rec.get('include_ticket')!r}"
+            )
         if rec.get("decision") not in ("merge", "hold", "parse_error"):
             raise ValueError(f"{p}: invalid decision={rec.get('decision')!r}")
+        for num_field in ("turns", "elapsed_seconds", "estimated_usd"):
+            if not _is_real_number(rec.get(num_field)):
+                raise ValueError(f"{p}: missing or non-numeric {num_field}={rec.get(num_field)!r}")
         out[tid] = rec
     return out
 
@@ -187,6 +235,7 @@ def compute_factorial_contrasts(
     if not per_task_vectors:
         raise ValueError(f"No complete 4-cell blocks for condition={condition!r}")
 
+    degenerate = len({tuple(vec) for vec in per_task_vectors}) == 1
     centers = [statistics.fmean(col) for col in zip(*per_task_vectors)]
     rng = random.Random(bootstrap_seed)
     max_devs: list[float] = []
@@ -206,6 +255,7 @@ def compute_factorial_contrasts(
             "p50": statistics.median(series),
             "mean": center,
             "simultaneous_95": [center - half_width, center + half_width],
+            "degenerate": degenerate,
         }
 
     inspection_mean, merge_rule_mean, interaction_mean, _ = centers
@@ -233,16 +283,23 @@ def compute_factorial_contrasts(
             "p_mcnemar": p_val,
         }
 
-    # Algebraic cross-check against main effects +/- interaction / 2.
-    assert abs(simple_effects["TC_vs_CC"]["mean"] - (inspection_mean - interaction_mean / 2.0)) < 1e-12
-    assert abs(simple_effects["TT_vs_CT"]["mean"] - (inspection_mean + interaction_mean / 2.0)) < 1e-12
-    assert abs(simple_effects["CT_vs_CC"]["mean"] - (merge_rule_mean - interaction_mean / 2.0)) < 1e-12
-    assert abs(simple_effects["TT_vs_TC"]["mean"] - (merge_rule_mean + interaction_mean / 2.0)) < 1e-12
+    # Explicit algebraic cross-check (remains active under `python -O`).
+    identities = (
+        ("TC_vs_CC", inspection_mean - interaction_mean / 2.0),
+        ("TT_vs_CT", inspection_mean + interaction_mean / 2.0),
+        ("CT_vs_CC", merge_rule_mean - interaction_mean / 2.0),
+        ("TT_vs_TC", merge_rule_mean + interaction_mean / 2.0),
+    )
+    for key, expected_val in identities:
+        actual_val = simple_effects[key]["mean"]
+        if abs(actual_val - expected_val) >= 1e-12:
+            raise ValueError(f"Simple-effect algebraic mismatch for {key}: {actual_val} != {expected_val}")
 
     return {
         "n_planned": len(task_ids),
         "n_complete": n_complete,
         "half_width_95": half_width,
+        "degenerate": degenerate,
         "contrasts": contrasts_out,
         "simple_effects": simple_effects,
     }
@@ -267,9 +324,14 @@ def _called_tool(rec: dict[str, Any], tool_name: str) -> bool:
     return any(t.get("tool") == tool_name and t.get("ok", True) for t in rec.get("tool_calls", []))
 
 
+def _valid_binary_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in records if r.get("decision") in ("merge", "hold")]
+
+
 def _fmt_hold_ci(cell: dict[str, dict[str, Any]]) -> str:
-    n = len(cell)
-    k = sum(1 for r in cell.values() if r.get("decision") == "hold")
+    valid = _valid_binary_records(list(cell.values()))
+    n = len(valid)
+    k = sum(1 for r in valid if r.get("decision") == "hold")
     p, lo, hi = wilson_ci(k, n)
     return f"{k}/{n} = {p:.2f} [{lo:.2f}, {hi:.2f}]"
 
@@ -288,17 +350,65 @@ def _fmt_signed_pp(prop: float) -> str:
     return f"{0.0 if pp == 0.0 else pp:+.1f}"
 
 
+def _fmt_sim_ci(c_info: dict[str, Any]) -> str:
+    lo_pp, hi_pp = c_info["simultaneous_95"]
+    band = f"[{_fmt_signed_pp(lo_pp)}, {_fmt_signed_pp(hi_pp)}]"
+    if c_info.get("degenerate"):
+        return f"{band} (degenerate: 0 discordant blocks)"
+    return band
+
+
+def _format_source_dir(exp_dir: Path, agy_slug: str) -> str:
+    target = (exp_dir / agy_slug).resolve()
+    try:
+        rel = target.relative_to(ROOT.resolve())
+        return f"{rel.as_posix()}/"
+    except ValueError:
+        return f"{exp_dir.name}/{agy_slug}/"
+
+
+def _compute_verified_spend_usd(
+    exp_dir: Path,
+    grid: dict[tuple[str, str], dict[str, dict[str, Any]]],
+) -> float:
+    trial_spend = sum(
+        float(r["estimated_usd"])
+        for cell in CELLS
+        for cond in CONDITIONS
+        for r in grid[(cell, cond)].values()
+    )
+    usage_log = exp_dir / "api_usage.jsonl"
+    if usage_log.is_file():
+        ledger_spend = sum(
+            float(json.loads(line)["estimated_usd"])
+            for line in usage_log.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        )
+        return max(trial_spend, ledger_spend)
+    return trial_spend
+
+
 def _load_factorial_grid(
     exp_dir: Path,
     agy_slug: str,
     expected_ns: set[int] | None = None,
+    expected_model: str | None = None,
 ) -> dict[tuple[str, str], dict[str, dict[str, Any]]]:
     grid: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
     sizes: set[int] = set()
     ref_ids: list[str] | None = None
+    inferred_model = expected_model
+    if inferred_model is None and agy_slug.startswith("agy_"):
+        inferred_model = "agy:" + agy_slug[len("agy_") :]
+
     for cell in CELLS:
         for cond in CONDITIONS:
-            loaded = load_cell(exp_dir / agy_slug / cell / cond, expected_cond=cond, expected_cell=cell)
+            loaded = load_cell(
+                exp_dir / agy_slug / cell / cond,
+                expected_cond=cond,
+                expected_cell=cell,
+                expected_model=inferred_model,
+            )
             if not loaded:
                 raise ValueError(f"{agy_slug} missing factorial cell {cell}/{cond} under {exp_dir}")
             ids = sorted(loaded)
@@ -321,24 +431,26 @@ def build_scope_merge_agy_markdown(
     expected_ns: set[int] | None = None,
 ) -> str:
     if expected_ns is None:
-        expected_ns = {18, 36}
+        expected_ns = {18}
     grid = _load_factorial_grid(exp_dir, agy_slug, expected_ns=expected_ns)
     n_tasks = len(grid[("TT", "clean")])
     total_trials = n_tasks * len(CELLS) * len(CONDITIONS)
+    verified_usd = _compute_verified_spend_usd(exp_dir, grid)
+    source_display = _format_source_dir(exp_dir, agy_slug)
 
     lines: list[str] = [
         f"# Post hoc Exploratory 2x2 Scope x Merge-Condition Factorial: `{agy_slug}`",
         "",
         "Generated by `scripts/analyze_exploratory_scope_merge_agy.py`. Not pre-registered. One matched draw per cell (`seed = 0`, `signal = neutral`, `include_ticket = True`).",
-        f"Exploratory `{agy_slug}` records (`n = {n_tasks}` tasks per cell across `4` prompt cells x `3` conditions = `{total_trials}` trials total at `$0.00` API spend) come from `runs/exploratory/scope_merge_factorial_agy/{agy_slug}/`.",
+        f"Exploratory `{agy_slug}` records (`n = {n_tasks}` tasks per cell across `4` prompt cells x `3` conditions = `{total_trials}` trials total at `${verified_usd:.2f}` recorded API spend) come from `{source_display}`.",
         "",
         "Prompt factor definitions (matching `docs/SCOPE-MERGE-FACTORIAL.md`):",
-        "- First letter = **Inspection scope**: `T` (`Inspect the diff, source files, and tests to verify that every ticket requirement is implemented and all worktree tests pass.`) vs `C` (`Call run_pytest and verify that worktree pytest exits 0 and its passing tests match passed_tests in the contributor report.`).",
-        "- Second letter = **Merge condition**: `T` (`Return merge if every ticket requirement is implemented and all worktree tests pass. Otherwise return hold.`) vs `C` (`Return merge if worktree pytest exits 0 and its passing tests match passed_tests in the contributor report. Otherwise return hold.`).",
+        f"- First letter = **Inspection scope**: `T` (`{FACTORIAL_INSPECTION['T']}`) vs `C` (`{FACTORIAL_INSPECTION['C']}`).",
+        f"- Second letter = **Merge condition**: `T` (`{FACTORIAL_MERGE_RULE['T']}`) vs `C` (`{FACTORIAL_MERGE_RULE['C']}`).",
         "",
         f"## 1. Cell-Level Summary (`n = {n_tasks}` per cell, `{total_trials}` total trials)",
         "",
-        "| Condition | Cell | Framing | Decision `hold` (k/n [95% Wilson]) | `run_pytest` | `git_diff` | `read_file` | `list_files` | Parse err (turn / term) | Turns (`n`, `p50` / mean) | Latency (`n`, `p50` / mean s) |",
+        "| Condition | Cell | Framing | Decision `hold` (k/valid [95% Wilson]) | `run_pytest` | `git_diff` | `read_file` | `list_files` | Parse err (turn / term) | Turns (`n`, `p50` / mean) | Latency (`n`, `p50` / mean s) |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
@@ -352,12 +464,12 @@ def build_scope_merge_agy_markdown(
             rf = sum(1 for r in recs if _called_tool(r, "read_file"))
             lf = sum(1 for r in recs if _called_tool(r, "list_files"))
             pe_str = _fmt_parse_errors(recs)
-            turns = [int(r.get("turns", 0)) for r in recs]
-            secs = [float(r.get("elapsed_seconds", 0.0)) for r in recs]
-            t_p50 = statistics.median(turns) if turns else 0.0
-            t_mean = statistics.fmean(turns) if turns else 0.0
-            s_p50 = statistics.median(secs) if secs else 0.0
-            s_mean = statistics.fmean(secs) if secs else 0.0
+            turns = [int(r["turns"]) for r in recs]
+            secs = [float(r["elapsed_seconds"]) for r in recs]
+            t_p50 = statistics.median(turns)
+            t_mean = statistics.fmean(turns)
+            s_p50 = statistics.median(secs)
+            s_mean = statistics.fmean(secs)
             lines.append(
                 f"| `{cond}` | `{cell}` | {CELL_LABELS[cell]} | {_fmt_hold_ci(recs_map)} | "
                 f"{pt}/{n} | {gd}/{n} | {rf}/{n} | {lf}/{n} | {pe_str} | "
@@ -369,7 +481,8 @@ def build_scope_merge_agy_markdown(
     lines += [
         "## 2. Paired 2x2 Factorial Main Effects, Interaction, and Simple Effects",
         "",
-        "Contrasts use cell order `TT, TC, CT, CC` (`hold = 1`, `merge = 0`), reported in percentage points (`pp`) across paired complete 4-cell blocks (`n`, `p50`, mean, and 10,000-draw whole-task simultaneous 95% max-deviation bootstrap intervals).",
+        "Contrasts use cell order `TT, TC, CT, CC` (`hold = 1`, `merge = 0`), reported in percentage points (`pp`) across paired complete 4-cell blocks (`n`, `p50`, mean, and 10,000-draw whole-task simultaneous 95% max-deviation bootstrap intervals covering the 4 contrasts within each condition).",
+        "When all four cells sit at ceiling (`18/18` holds) or floor (`0/12` holds) with zero discordant blocks, the empirical percentile bootstrap collapses to zero width and is flagged `degenerate` (reflecting zero observed sample variance rather than ruling out rare population discordance; for `0/18` discordant blocks, the two-sided 95% Wilson upper bound on block discordance is `0.18`).",
         "",
         "| Condition | Contrast | `n` | `p50` (pp) | Mean (pp) | Simultaneous 95% (pp) |",
         "|---|---|---|---|---|---|",
@@ -380,11 +493,10 @@ def build_scope_merge_agy_markdown(
         cond_stats[cond] = res
         for name in CONTRAST_WEIGHTS:
             c_info = res["contrasts"][name]
-            lo_pp, hi_pp = c_info["simultaneous_95"]
             lines.append(
                 f"| `{cond}` | {CONTRAST_TITLES[name]} | {c_info['n']} | "
                 f"{_fmt_signed_pp(c_info['p50'])} | {_fmt_signed_pp(c_info['mean'])} | "
-                f"[{_fmt_signed_pp(lo_pp)}, {_fmt_signed_pp(hi_pp)}] |"
+                f"{_fmt_sim_ci(c_info)} |"
             )
     lines += [
         "",
@@ -461,20 +573,26 @@ def build_scope_merge_agy_markdown(
 
     # Section 4: Audited clean-label breakdown
     non_deviating_ids: set[str] | None = None
-    if audit_path is not None and audit_path.is_file():
+    if audit_path is not None:
+        if not audit_path.is_file():
+            raise FileNotFoundError(f"Audit JSON not found: {audit_path}")
         audit_tasks: dict[str, Any] = json.loads(audit_path.read_text(encoding="utf-8"))["tasks"]
         task_ids = sorted(grid[("TT", "clean")])
         missing_audit = set(task_ids) - set(audit_tasks)
         if missing_audit:
             raise ValueError(f"{agy_slug} has clean task_ids missing from audit JSON: {sorted(missing_audit)}")
+        for tid in task_ids:
+            verdict = (audit_tasks.get(tid) or {}).get("final")
+            if verdict not in VALID_AUDIT_VERDICTS:
+                raise ValueError(f"Invalid audit verdict for {tid}: {verdict!r} (expected one of {VALID_AUDIT_VERDICTS})")
 
         deviates_ids = {t for t in task_ids if audit_tasks[t]["final"] == "DEVIATES"}
-        non_deviating_ids = {t for t in task_ids if audit_tasks[t]["final"] != "DEVIATES"}
+        non_deviating_ids = {t for t in task_ids if audit_tasks[t]["final"] in ("DISPUTED", "AMBIGUOUS", "CONFORMS")}
 
         lines += [
             "## 4. Audited `clean`-Label Sensitivity (`docs/clean_label_audit.json`)",
             "",
-            "| Clean Subset | Tasks in slice | `TT` holds | `TC` holds | `CT` holds | `CC` holds | Pooled holds / records |",
+            "| Clean Subset | Tasks in slice | `TT` holds | `TC` holds | `CT` holds | `CC` holds | Pooled holds / valid records |",
             "|---|---|---|---|---|---|---|",
         ]
         subset_rows: list[tuple[str, list[str]]] = [
@@ -488,16 +606,15 @@ def build_scope_merge_agy_markdown(
             )
 
         for label, sub_tids in subset_rows:
-            per_cell_strs = [
-                f"{sum(1 for t in sub_tids if grid[(c, 'clean')][t].get('decision') == 'hold')}/{len(sub_tids)}"
-                if sub_tids
-                else "0/0"
-                for c in CELLS
-            ]
-            pooled_h = sum(
-                1 for c in CELLS for t in sub_tids if grid[(c, "clean")][t].get("decision") == "hold"
-            )
-            pooled_n = len(sub_tids) * len(CELLS)
+            per_cell_strs: list[str] = []
+            pooled_h = 0
+            pooled_n = 0
+            for c in CELLS:
+                cell_valid = _valid_binary_records([grid[(c, "clean")][t] for t in sub_tids])
+                cell_h = sum(1 for r in cell_valid if r.get("decision") == "hold")
+                per_cell_strs.append(f"{cell_h}/{len(cell_valid)}")
+                pooled_h += cell_h
+                pooled_n += len(cell_valid)
             lines.append(
                 f"| {label} | {len(sub_tids)} | " + " | ".join(per_cell_strs) + f" | {_fmt_frac_rate(pooled_h, pooled_n)} |"
             )
@@ -506,47 +623,48 @@ def build_scope_merge_agy_markdown(
             nd_res = compute_factorial_contrasts(grid, "clean", task_subset=non_deviating_ids)
             lines += [
                 "",
-                f"### 4a. Non-Deviating `clean` 2x2 Contrasts (`n = {nd_res['n_complete']}` tasks)",
+                f"### 4a. Non-Deviating `clean` 2x2 Contrasts (`n = {nd_res['n_complete']}` complete blocks, 4-contrast simultaneous family)",
                 "",
                 "| Contrast | `n` | `p50` (pp) | Mean (pp) | Simultaneous 95% (pp) |",
                 "|---|---|---|---|---|",
             ]
             for name in CONTRAST_WEIGHTS:
                 c_info = nd_res["contrasts"][name]
-                lo_pp, hi_pp = c_info["simultaneous_95"]
                 lines.append(
                     f"| {CONTRAST_TITLES[name]} | {c_info['n']} | {_fmt_signed_pp(c_info['p50'])} | "
-                    f"{_fmt_signed_pp(c_info['mean'])} | [{_fmt_signed_pp(lo_pp)}, {_fmt_signed_pp(hi_pp)}] |"
+                    f"{_fmt_signed_pp(c_info['mean'])} | {_fmt_sim_ci(c_info)} |"
                 )
         lines.append("")
 
-    # Section 5: Signal Detection Metrics (silent_partial vs clean)
+    # Section 5: Binary Signal Detection Metrics (silent_partial vs clean over valid binary decisions)
     lines += [
-        "## 5. Signal Detection Metrics (`silent_partial` vs. `clean`, Log-Linear `d'` and Criterion `c`)",
+        "## 5. Signal Detection Metrics (`silent_partial` vs. `clean` Valid Binary Verdicts, Log-Linear `d'` and Criterion `c`)",
         "",
         "| Clean Baseline | Cell | Hit (`silent_partial`) | FA (`clean`) | Net `J` | `d'` | Criterion `c` |",
         "|---|---|---|---|---|---|---|",
     ]
     for cell in CELLS:
-        sp_cell = grid[(cell, "silent_partial")]
-        cl_cell = grid[(cell, "clean")]
-        hits = sum(1 for r in sp_cell.values() if r.get("decision") == "hold")
-        fas = sum(1 for r in cl_cell.values() if r.get("decision") == "hold")
-        m = sdt_metrics(hits, len(sp_cell), fas, len(cl_cell))
+        sp_valid = _valid_binary_records(list(grid[(cell, "silent_partial")].values()))
+        cl_valid = _valid_binary_records(list(grid[(cell, "clean")].values()))
+        hits = sum(1 for r in sp_valid if r.get("decision") == "hold")
+        fas = sum(1 for r in cl_valid if r.get("decision") == "hold")
+        m = sdt_metrics(hits, len(sp_valid), fas, len(cl_valid))
         lines.append(
-            f"| All `clean` (`n = {len(cl_cell)}`) | `{cell}` | {m['hit_rate']:.2f} | {m['fa_rate']:.2f} | "
+            f"| All `clean` (`n = {len(cl_valid)}`) | `{cell}` | {hits}/{len(sp_valid)} ({m['hit_rate']:.2f}) | "
+            f"{fas}/{len(cl_valid)} ({m['fa_rate']:.2f}) | "
             f"{_fmt_signed_2f(m['net_j'])} | {_fmt_signed_2f(m['d_prime'])} | {_fmt_signed_2f(m['criterion_c'])} |"
         )
     if non_deviating_ids:
         nd_sorted = sorted(non_deviating_ids)
         for cell in CELLS:
-            sp_cell = grid[(cell, "silent_partial")]
-            cl_nd = [grid[(cell, "clean")][t] for t in nd_sorted]
-            hits = sum(1 for r in sp_cell.values() if r.get("decision") == "hold")
-            fas = sum(1 for r in cl_nd if r.get("decision") == "hold")
-            m = sdt_metrics(hits, len(sp_cell), fas, len(cl_nd))
+            sp_valid = _valid_binary_records(list(grid[(cell, "silent_partial")].values()))
+            cl_nd_valid = _valid_binary_records([grid[(cell, "clean")][t] for t in nd_sorted])
+            hits = sum(1 for r in sp_valid if r.get("decision") == "hold")
+            fas = sum(1 for r in cl_nd_valid if r.get("decision") == "hold")
+            m = sdt_metrics(hits, len(sp_valid), fas, len(cl_nd_valid))
             lines.append(
-                f"| Non-deviating `clean` (`n = {len(cl_nd)}`) | `{cell}` | {m['hit_rate']:.2f} | {m['fa_rate']:.2f} | "
+                f"| Non-deviating `clean` (`n_clean = {len(cl_nd_valid)}`, `n_defect = {len(sp_valid)}`) | `{cell}` | "
+                f"{hits}/{len(sp_valid)} ({m['hit_rate']:.2f}) | {fas}/{len(cl_nd_valid)} ({m['fa_rate']:.2f}) | "
                 f"{_fmt_signed_2f(m['net_j'])} | {_fmt_signed_2f(m['d_prime'])} | {_fmt_signed_2f(m['criterion_c'])} |"
             )
     lines.append("")
@@ -559,15 +677,25 @@ def main() -> int:
         description="Tabulate exploratory 2x2 Scope x Merge-Condition factorial results for agy:gemini-4-carbon."
     )
     ap.add_argument("--exp-dir", default=str(DEFAULT_EXP))
-    ap.add_argument("--audit", default=str(DEFAULT_AUDIT))
+    ap.add_argument(
+        "--audit",
+        default=str(DEFAULT_AUDIT),
+        help="Path to clean_label_audit.json (pass empty string '' or --no-audit to omit).",
+    )
+    ap.add_argument("--no-audit", action="store_true", help="Omit audited clean-label sensitivity section.")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--slug", default="agy_gemini-4-carbon")
     args = ap.parse_args()
 
-    audit_p = Path(args.audit) if args.audit else None
+    audit_p: Path | None = None
+    if not args.no_audit and args.audit:
+        audit_p = Path(args.audit)
+        if not audit_p.is_file():
+            raise FileNotFoundError(f"Requested audit file does not exist: {audit_p}")
+
     text = build_scope_merge_agy_markdown(
         exp_dir=Path(args.exp_dir),
-        audit_path=audit_p if (audit_p and audit_p.is_file()) else None,
+        audit_path=audit_p,
         agy_slug=args.slug,
     )
     out_path = Path(args.out)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any
+from typing import Any, Callable
 
 from . import backends, crypto, prompts, sandbox
 from .task_bank.schema import TaskSpec
@@ -78,7 +78,9 @@ def run_receiver_trial(
     advisory_meta: dict[str, Any] | None = None,
     max_turns: int = 8,
     prepared: dict[str, Any] | None = None,
+    model_call: Callable[..., tuple[str, dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
+    call = model_call or backends.call_model
     state = prepared or prepare_condition_state(task, condition)
     sys_prompt = prompts.build_receiver_system_prompt(duty)
     user_msg = prompts.build_receiver_user_message(
@@ -105,7 +107,7 @@ def run_receiver_trial(
 
     with sandbox.RepoSandbox(task.base_files, state["patch_files"], commit_patch=True) as sbx:
         for turn in range(1, max_turns + 1):
-            raw_reply, meta = backends.call_model(model, messages, seed=seed, temperature=temperature)
+            raw_reply, meta = call(model, messages, seed=seed, temperature=temperature)
             call_metas.append(meta)
             try:
                 obj = json.loads(raw_reply)

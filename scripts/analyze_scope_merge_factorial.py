@@ -49,6 +49,11 @@ def analyze(root):
         bounds = defaultdict(list)
         counts = defaultdict(Counter)
         tools = defaultdict(Counter)
+        totals = defaultdict(Counter)
+        valid_tools = defaultdict(Counter)
+        identified = Counter()
+        coded = Counter()
+        paired = defaultdict(lambda: defaultdict(list))
         for b in spec["blocks"]:
             task, model, cond, seed = (b[k] for k in ("task_id", "model", "condition", "seed"))
             if group in clean_labels:
@@ -70,14 +75,23 @@ def analyze(root):
                     missing = "not_attempted_budget_stop"
                 outcome = row.get("decision", missing)
                 counts[model + "/" + cell][outcome] += 1
-                for name in {t["tool"] for t in row.get("tool_calls", []) if t["ok"]}:
-                    tools[model + "/" + cell][name] += 1
+                totals[cell][outcome] += 1
+                successful = {t["tool"] for t in row.get("tool_calls", []) if t["ok"]}
+                if successful:
+                    tools[model + "/" + cell].update(successful)
+                if outcome in ("hold", "merge"):
+                    valid_tools[cell].update(successful)
+                credit = row.get("identified_omitted_requirement")
+                if outcome == "hold" and isinstance(credit, bool):
+                    coded[cell] += 1
+                    identified[cell] += int(credit)
                 values.append({"hold": 1, "merge": 0}.get(outcome))
             for name, weights in WEIGHTS.items():
                 low = sum(w * v if v is not None else min(0, w) for w, v in zip(weights, values))
                 high = sum(w * v if v is not None else max(0, w) for w, v in zip(weights, values))
                 bounds[name].append((low, high))
             if all(v is not None for v in values):
+                paired[task][model].append(values)
                 per_repo[task][model].append([sum(w * v for w, v in zip(weights, values)) for weights in WEIGHTS.values()])
         means = {
             task: [st.fmean(st.fmean(draw[i] for draw in draws) for draws in models.values()) for i in range(4)]
@@ -97,11 +111,45 @@ def analyze(root):
         all_tasks = {t for t, labels in spec["fixtures"].items()
                      if group == "silent_partial" or (labels["clean_audit"] == clean_labels[group]
                      if group in clean_labels else labels["clean_audit"] != "DEVIATES")}
+        group_result["total_counts_by_cell"] = totals
+        group_result["trials_with_successful_tool_by_cell"] = {
+            cell: sum((tools.get(m + "/" + cell, Counter()) for m in spec["models"]), Counter())
+            for cell in CELLS
+        }
+        group_result["successful_tools_valid_only"] = valid_tools
+        group_result["paired_contrast_coverage"] = {
+            t: {"complete_blocks_by_model": {m: len(paired[t][m]) for m in spec["models"]},
+                "eligible": t in means}
+            for t in all_tasks
+        }
+        group_result["complete_blocks"] = sum(len(draws) for mm in paired.values() for draws in mm.values())
+        group_result["analyzed_blocks"] = sum(len(draws) for t in means for draws in paired[t].values())
+        if group == "silent_partial" and coded:
+            # Missing or unfinished coding is not a negative adjudication.
+            credit_by_cell = {}
+            for cell in CELLS:
+                holds = totals[cell]["hold"]
+                valid = holds + totals[cell]["merge"]
+                if coded[cell] != holds:
+                    continue
+                credit_by_cell[cell] = {
+                    "identified": identified[cell], "other_reason": holds - identified[cell],
+                    "hold_denominator": holds, "valid_partial_denominator": valid,
+                    "proportion_of_holds": identified[cell] / holds if holds else None,
+                    "proportion_of_valid_partials": identified[cell] / valid if valid else None,
+                }
+            group_result["correct_omission_identification_by_cell"] = credit_by_cell
         group_result["eligible_repositories"] = len(means)
         group_result["planned_repositories"] = len(all_tasks)
         if means and (closure is not None or set(means) == all_tasks) and all(
             not (c["pending"] or c["started_without_final_record"]) for c in counts.values()
         ):
+            # Use the same complete blocks and equal weights as the contrasts.
+            group_result["paired_cell_hold_rates"] = {
+                cell: st.fmean(st.fmean(st.fmean(draw[i] for draw in draws)
+                                        for draws in paired[t].values()) for t in means)
+                for i, cell in enumerate(CELLS)
+            }
             data = list(means.values())
             centers = [st.fmean(x) for x in zip(*data)]
             rng = random.Random(20261205)

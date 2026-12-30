@@ -117,3 +117,16 @@ def test_sealed_acquisition_cannot_start_another_receiver(tmp_path):
     (tmp_path / "closure.json").write_text("{}")
     with pytest.raises(SystemExit, match="sealed"):
         run(SimpleNamespace(out=tmp_path, model="gemma4:latest", metered_haiku=False, freeze=False))
+
+
+def test_archived_projections_reproduce_all_published_trial_fields(tmp_path):
+    import tarfile
+    from pathlib import Path
+    from scripts.analyze_scope_merge_factorial import analyze
+
+    results = Path(__file__).resolve().parents[1] / "results"
+    with tarfile.open(results / "scope_merge_factorial_trials.tar.gz") as archive:
+        assert all(member.isfile() and member.name.endswith(".json") for member in archive)
+        archive.extractall(tmp_path, filter="data")
+    expected = json.loads((results / "scope_merge_factorial.json").read_text())["trials"]
+    assert analyze(tmp_path) == expected

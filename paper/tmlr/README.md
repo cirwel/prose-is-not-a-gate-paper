@@ -8,7 +8,7 @@ This directory holds the double-blind TMLR version of the manuscript. Nothing he
 
 - `main.tex`, `main.pdf`: the anonymized manuscript in the official TMLR style. `tmlr.sty`, `tmlr.bst` and `fancyhdr.sty` are unmodified copies from `JmlrOrg/tmlr-style-file` (linked from the TMLR author guide), commit `7bf90efe3a0debbba703c05c43f3ff7e4d4a2992`, fetched 2027-01-01; their license is `TMLR-STYLE-LICENSE`. The bibliography is `../references.bib` and the figures are `../../figures/`, shared with the public version.
 - `SUPPLEMENT-README.md`: the README placed at the root of the supplementary archive.
-- `dist/supplementary.zip`: built by `scripts/build_tmlr_supplement.py`; not tracked. The build is deterministic.
+- `dist/supplementary.zip`: built by `scripts/build_tmlr_supplement.py`; not tracked. The build is deterministic. It packs files from the `paper-v1.1` release tree, so code shared with the later follow-up (`repohandoff/prompts.py`, `repohandoff/receiver.py`) is packed as the paper ran it. It also adds `lock/`: an anonymized copy of the locked protocol, an inventory of the lock commit's tree with content hashes and no commit identifiers, and the diff from the locked to the archived protocol. The build needs the full git history (the release tag and the lock commit).
 
 ## Build and check
 
@@ -24,7 +24,7 @@ python3 scripts/check_tmlr_anonymity.py --final --pdf paper/tmlr/main.pdf --zip 
 
 The checker scans the rendered text, the PDF metadata and every decompressible PDF stream, and every file in the ZIP, including nested archives. It fails on author identity and on searchable provenance identifiers: the protocol's working title, release tags, commit hashes, the execution branch name, and review-session and consultation IDs. Any other UUID is reported as a warning.
 
-The submission covers only the pre-registered study. The later scope/merge follow-up is left out of both the PDF (`\followupfalse`) and the ZIP. `\followuptrue` together with `build_tmlr_supplement.py --with-followup` restores its pointer appendix and files.
+The submission covers only the pre-registered study. The later scope/merge follow-up is left out of both the PDF (`\followupfalse`) and the ZIP, including any file whose name mentions it. `\followuptrue` together with `build_tmlr_supplement.py --with-followup` (which packs the tracked working tree) restores its pointer appendix and files.
 
 ## Relation to `paper-v1.1`
 
@@ -32,7 +32,7 @@ No experiment, result or claim was added. The corrections in `CLAIMS-LEDGER.md` 
 
 - **Format.** TMLR style (10 pt, author-year citations, table captions above tables).
 - **Abstract.** Shortened from about 750 words to 294. It keeps the central contrast, the main limitations and the practical implication, using only claims and numbers from `paper-v1.1`; the final sentence is the heading of Section 7.2, item 1.
-- **Anonymization.** The author block, PDF author metadata, repository URL, Zenodo DOI and release tags are removed. Two references to "the repository" now say "the supplementary archive". The working title and the lock commit hash are withheld; the text says so in the introduction, Section 3.2 and Section 8. Section 8 is now "Reproducibility". The AI-use sentence of `paper-v1.1` Section 8 is replaced by the first-page footnote and Appendix G.
+- **Anonymization.** The author block, PDF author metadata, repository URL, Zenodo DOI and release tags are removed. Two references to "the repository" now say "the supplementary archive". The working title and the lock commit hash are withheld, and the text says so in the introduction, Section 3.2 and Section 8. Section 3.2 points to the lock materials in `lock/`. It says they support the lock statement but are not independently verifiable timestamps, and that the original repository history can be provided to the editor in confidence. Section 8 promises reproduction of the experimental results behind Tables 1 to 9 and Figures 1 to 3. Table 10, the language-model record, rests partly on withheld delivery records. Section 8 is now "Reproducibility". The AI-use sentence of `paper-v1.1` Section 8 is replaced by the first-page footnote and Appendix G.
 - **Moved to appendices.** Text moved verbatim. Where the body keeps a summary, it uses `paper-v1.1` sentences verbatim or a cross-reference that makes no claim.
   - Section 3.2, second paragraph (retry changes, records copied from Experiment A, spend, parse-error scoring): to Appendix D. The body keeps the lock statement and a cross-reference.
   - Experiment B item 4, the full post hoc arm and Table 9: to Appendix E. The body keeps two sentences of the `paper-v1.1` abstract and two of the original item, verbatim.

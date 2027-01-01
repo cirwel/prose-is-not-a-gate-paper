@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,11 @@ PDF = ROOT / "paper/tmlr/main.pdf"
 
 def _in_git_checkout() -> bool:
     return subprocess.run(["git", "-C", str(ROOT), "rev-parse"], capture_output=True).returncode == 0
+
+
+def _has_history() -> bool:
+    """The release tag and the lock commit (absent from shallow CI clones)."""
+    return _in_git_checkout() and build.has_ref(build.PAPER_REF) and build.has_ref(build.LOCK_REF)
 
 
 def test_tmlr_source_has_no_identifying_strings():
@@ -86,9 +92,12 @@ def test_selection_leaves_out_manuscript_metadata_and_tools():
     assert sum(p.startswith("runs/confirmatory/") and p.endswith(".json") for p in chosen) == 6012
     without = set(build.select(build.tracked_files(), followup=False))
     assert build.FOLLOWUP & chosen and not build.FOLLOWUP & without
+    assert not any(build.FOLLOWUP_NAME.search(Path(p).name) for p in without)
+    assert build.select(["docs/scope-merge-notes.md", "scripts/plot_factorial.py", "docs/REVIEWS.md"],
+                        followup=False) == ["docs/REVIEWS.md"]
 
 
-@pytest.mark.skipif(not _in_git_checkout(), reason="needs the git checkout")
+@pytest.mark.skipif(not _has_history(), reason="needs the release tag and the lock commit")
 def test_built_archive_is_anonymous_and_within_limit(tmp_path):
     out = tmp_path / "supplementary.zip"
     subprocess.run([sys.executable, str(ROOT / "scripts/build_tmlr_supplement.py"), "--out", str(out)],
@@ -99,9 +108,24 @@ def test_built_archive_is_anonymous_and_within_limit(tmp_path):
     with zipfile.ZipFile(out) as zf:
         names = set(zf.namelist())
         readme = zf.read("supplementary/README.md").decode("utf-8")
+        prompts = zf.read("supplementary/repohandoff/prompts.py")
+        receiver = zf.read("supplementary/repohandoff/receiver.py")
+        inventory = json.loads(zf.read("supplementary/lock/lock-tree-inventory.json"))
+        locked = zf.read("supplementary/lock/HYPOTHESES.locked.md").decode("utf-8")
+        diff = zf.read("supplementary/lock/HYPOTHESES.lock-to-archive.diff").decode("utf-8")
     assert "supplementary/scripts/check_tmlr_anonymity.py" not in names
     assert not any("scope_merge" in n or "factorial" in n for n in names)
     assert "follow-up" not in readme.lower()
+    # Shared modules are packed as the paper ran them, without the follow-up's additions.
+    released = build.files_at(build.PAPER_REF)
+    assert prompts == released["repohandoff/prompts.py"] and receiver == released["repohandoff/receiver.py"]
+    assert b"FACTORIAL" not in prompts and b"model_call" not in receiver
+    # Lock materials: the tree held no confirmatory output, and only the deviation log changed.
+    assert inventory["paths_under_runs_or_results"] == [] and inventory["file_count"] == 21
+    assert "## 4. Post-Lock Deviations Log" in locked and "[working title withheld" in locked
+    changed = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    assert changed and all(line.startswith("+") for line in changed[1:])
+    assert changed[0].startswith("-None at pre-registration lock")
 
 
 @pytest.mark.skipif(not PDF.is_file() or shutil.which("pdftotext") is None, reason="needs the built PDF and pdftotext")

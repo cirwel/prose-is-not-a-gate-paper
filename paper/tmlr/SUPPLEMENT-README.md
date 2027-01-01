@@ -5,7 +5,8 @@ This archive supports the submission *What the Reviewer Is Told to Check: Instru
 ## Contents
 
 - `HYPOTHESES.md`: the pre-registration protocol, locked before any confirmatory task ran, with its post-lock engineering log.
-- `repohandoff/`: the benchmark package (task bank with the 40 micro-repositories, sandbox, vouchers, receiver, briefs, worker, prompts, backends, sweep driver, analysis).
+- `lock/`: material supporting the protocol lock (see "Protocol lock" below).
+- `repohandoff/`: the benchmark package as released with the manuscript version this paper reports (task bank with the 40 micro-repositories, sandbox, vouchers, receiver, briefs, worker, prompts, backends, sweep driver, analysis).
 - `runs/confirmatory/`: the 6,012 raw JSON records (`exp_a`, `exp_b`, `exp_c/stage1..3`, `part2`). `runs/exploratory/exp_b_attention/`: the post hoc Experiment B arm (486 records), outside the confirmatory set.
 - `results/`: generated tables (`tables.md`), summary (`summary.json`), cost summary, recount output, clean-label sensitivity tables, post hoc arm table.
 - `figures/`: the paper's figures (PDF and PNG).
@@ -97,6 +98,16 @@ python3 -m pytest -q tests/test_scope_merge_factorial.py
 `results/scope_merge_factorial.md` describes the design and the output; `docs/SCOPE-MERGE-FACTORIAL.md` is its protocol.
 <!-- FOLLOWUP:END -->
 
+## Protocol lock
+
+`lock/` supports the statement that `HYPOTHESES.md` was committed before any confirmatory task ran and that the lock commit's tree held no confirmatory output:
+
+- `lock/HYPOTHESES.locked.md`: the protocol as committed at the lock, anonymized like the rest of the archive.
+- `lock/lock-tree-inventory.json`: every file in the lock commit's tree, with SHA-256 content hashes (as committed, and after this archive's anonymization) and how each compares with the file shipped here. It lists no path under `runs/` or `results/`, and it contains no commit identifiers.
+- `lock/HYPOTHESES.lock-to-archive.diff`: the diff from the locked protocol to the archived `HYPOTHESES.md`.
+
+These files support the claim but are not independently verifiable timestamps: they are derived from the authors' version history, which is withheld for double-blind review. The original repository history can be provided to the editor in confidence.
+
 ## Re-running the models
 
 Not needed for the tables. `repohandoff/sweep.py` and the `scripts/run_*` files drive the original runs; they need local Ollama models, the Claude CLI and an OpenAI API key (read from `OPENAI_API_KEY` or `~/.config/repohandoff/secrets.env`). Re-running is not guaranteed to reproduce the records: hosted models and mutable local tags change, and decoding settings were not uniform across backends (paper, Section 3.2).
@@ -112,7 +123,7 @@ The files are the authors' versions except for these redactions, which change no
 - `docs/REVIEWS.md`, `docs/DESIGN-CRITIQUE.md`: the name of the consultation tool, its host identifier, the consultation and review-session IDs and the name of a private repository are withheld.
 - All text files: searchable provenance identifiers are replaced with neutral labels: the protocol's working title (`[working title]`), commit identifiers (`[lock commit]`, `[revision commit]`), release tags (`manuscript version 1.0`, `manuscript version 1.1`) and the execution branch name. No code, test or analysis reads them.
 
-Not included: the manuscript sources, the repository's release metadata and its version history, which holds the commit that locked `HYPOTHESES.md`.
+Not included: the manuscript sources, the repository's release metadata and its version history.
 
 ## License
 

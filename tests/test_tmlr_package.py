@@ -48,7 +48,7 @@ def test_scanner_catches_the_public_author_block():
 
 def test_scanner_rejects_searchable_provenance_identifiers():
     failures, _, _ = anon.scan_text(
-        "Prose Is Not a Gate, locked at f7ec48c, revised at ddc2df0, release paper-v1.1, "
+        "Prose Is Not a Gate, locked at f7ec48c, revised at ddc2df0 and 059850d, release paper-v1.1, "
         "session 01a1ea8b-c9d1-7640-b71d-501dd6dc953c",
         "probe",
     )
@@ -126,6 +126,12 @@ def test_built_archive_is_anonymous_and_within_limit(tmp_path):
     changed = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
     assert changed and all(line.startswith("+") for line in changed[1:])
     assert changed[0].startswith("-None at pre-registration lock")
+    # Later disclosures travel with the archive, and their commit references are neutral.
+    with zipfile.ZipFile(out) as zf:
+        hypotheses = zf.read("supplementary/HYPOTHESES.md").decode("utf-8")
+        ledger = zf.read("supplementary/CLAIMS-LEDGER.md").decode("utf-8")
+    assert "2027-01-01 (disclosure after review" in hypotheses and "ollama_repeat_abort" in hypotheses
+    assert "## 10. Disclosure of 2027-01-01" in ledger and "[data commit]" in ledger
 
 
 @pytest.mark.skipif(not PDF.is_file() or shutil.which("pdftotext") is None, reason="needs the built PDF and pdftotext")

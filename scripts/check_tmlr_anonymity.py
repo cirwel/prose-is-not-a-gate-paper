@@ -50,7 +50,7 @@ IDENTIFYING: tuple[tuple[str, str], ...] = (
     ("earlier title subtitle", r"duty narrowing, verification notices, and programmatic crux gates"),
     ("public release tag", r"paper-v1\.[01]"),
     ("lock commit hash", r"f7ec48c"),
-    ("revision commit hash", r"ddc2df0"),
+    ("revision commit hash", r"ddc2df0|059850d|f6a67d9"),
     ("execution branch", r"confirmatory-and-paper-1117"),
     ("review session or consultation ID", r"01a1ea8b-c9d1|d2e9d95b-f160|f912a8c6-5c02"),
 )

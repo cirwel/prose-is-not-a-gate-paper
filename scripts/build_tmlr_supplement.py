@@ -5,7 +5,9 @@ The archive holds the code, raw records, results, figures and audit material tha
 reproduce the paper's tables, plus paper/tmlr/SUPPLEMENT-README.md as its README.md.
 By default every packed file comes from the paper-v1.1 release tree, so code shared
 with the later follow-up (repohandoff/prompts.py, repohandoff/receiver.py) is packed
-as the paper ran it; --with-followup packs the tracked working tree instead. The
+as the paper ran it. HYPOTHESES.md and CLAIMS-LEDGER.md come from the working tree,
+so the archive carries disclosures recorded after that release. --with-followup packs
+the tracked working tree throughout. The
 archive also gets lock/: an anonymized copy of the locked protocol, an inventory of
 the lock commit's tree with content hashes (no commit identifiers) and the diff from
 the locked to the archived protocol. Building needs the full git history (the
@@ -45,6 +47,8 @@ ZIP_LIMIT_BYTES = 100 * 1000 * 1000  # TMLR: up to 100 MB of supplementary mater
 
 # The release the paper reports; the default source of every packed file.
 PAPER_REF = "paper-v1.1"
+# Records of later disclosures, packed from the working tree over the release tree.
+DOC_OVERLAY = ("HYPOTHESES.md", "CLAIMS-LEDGER.md")
 # The commit that locked HYPOTHESES.md. Used to build lock/; never written into it.
 LOCK_REF = "f7ec48cde6c7ddcf99c52f4fe0625e7ff25525c9"
 
@@ -131,6 +135,8 @@ NEUTRAL_LABELS: list[tuple[str, str]] = [
     ("f7ec48cde6c7ddcf99c52f4fe0625e7ff25525c9", "[lock commit]"),
     ("f7ec48c", "[lock commit]"),
     ("ddc2df0", "[revision commit]"),
+    ("059850d", "[data commit]"),
+    ("f6a67d9", "[portability commit]"),
     ("`paper-v1.0`", "manuscript version 1.0"),
     ("`paper-v1.1`", "manuscript version 1.1"),
     ("`gemini/confirmatory-and-paper-1117`", "[execution branch]"),
@@ -300,6 +306,8 @@ def lock_materials(archived: dict[str, bytes]) -> list[tuple[str, bytes]]:
 
 def build_members(followup: bool) -> list[tuple[str, bytes]]:
     source = files_at(None if followup else PAPER_REF)
+    if not followup:
+        source.update({p: (ROOT / p).read_bytes() for p in DOC_OVERLAY})
     paths = select(sorted(source), followup)
     for required in [*REDACTIONS, "CLAIMS-LEDGER.md", "HYPOTHESES.md"]:
         if required not in paths:

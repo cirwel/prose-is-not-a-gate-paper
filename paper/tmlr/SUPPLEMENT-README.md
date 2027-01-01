@@ -4,7 +4,7 @@ This archive supports the submission *What the Reviewer Is Told to Check: Instru
 
 ## Contents
 
-- `HYPOTHESES.md`: the pre-registration protocol, locked before any confirmatory task ran, with its post-lock engineering log.
+- `HYPOTHESES.md`: the pre-registration protocol, locked before any confirmatory task ran, with its post-lock engineering log (including a disclosure dated 2027-01-01 about the retry fallback in `repohandoff/backends.py`).
 - `lock/`: material supporting the protocol lock (see "Protocol lock" below).
 - `repohandoff/`: the benchmark package as released with the manuscript version this paper reports (task bank with the 40 micro-repositories, sandbox, vouchers, receiver, briefs, worker, prompts, backends, sweep driver, analysis).
 - `runs/confirmatory/`: the 6,012 raw JSON records (`exp_a`, `exp_b`, `exp_c/stage1..3`, `part2`). `runs/exploratory/exp_b_attention/`: the post hoc Experiment B arm (486 records), outside the confirmatory set.
@@ -121,7 +121,7 @@ The files are the authors' versions except for these redactions, which change no
 - `LICENSE`: the copyright holder's name is withheld.
 - `CLAIMS-LEDGER.md` section 4: five incidents from a private deployment, removed from the manuscript in the second revision, are withheld.
 - `docs/REVIEWS.md`, `docs/DESIGN-CRITIQUE.md`: the name of the consultation tool, its host identifier, the consultation and review-session IDs and the name of a private repository are withheld.
-- All text files: searchable provenance identifiers are replaced with neutral labels: the protocol's working title (`[working title]`), commit identifiers (`[lock commit]`, `[revision commit]`), release tags (`manuscript version 1.0`, `manuscript version 1.1`) and the execution branch name. No code, test or analysis reads them.
+- All text files: searchable provenance identifiers are replaced with neutral labels: the protocol's working title (`[working title]`), commit identifiers (`[lock commit]`, `[revision commit]`, `[data commit]`, `[portability commit]`), release tags (`manuscript version 1.0`, `manuscript version 1.1`) and the execution branch name. No code, test or analysis reads them.
 
 Not included: the manuscript sources, the repository's release metadata and its version history.
 

@@ -8,7 +8,7 @@ This directory holds the double-blind TMLR version of the manuscript. Nothing he
 
 - `main.tex`, `main.pdf`: the anonymized manuscript in the official TMLR style. `tmlr.sty`, `tmlr.bst` and `fancyhdr.sty` are unmodified copies from `JmlrOrg/tmlr-style-file` (linked from the TMLR author guide), commit `7bf90efe3a0debbba703c05c43f3ff7e4d4a2992`, fetched 2027-01-01; their license is `TMLR-STYLE-LICENSE`. The bibliography is `../references.bib` and the figures are `../../figures/`, shared with the public version.
 - `SUPPLEMENT-README.md`: the README placed at the root of the supplementary archive.
-- `dist/supplementary.zip`: built by `scripts/build_tmlr_supplement.py`; not tracked. The build is deterministic. It packs files from the `paper-v1.1` release tree, so code shared with the later follow-up (`repohandoff/prompts.py`, `repohandoff/receiver.py`) is packed as the paper ran it. It also adds `lock/`: an anonymized copy of the locked protocol, an inventory of the lock commit's tree with content hashes and no commit identifiers, and the diff from the locked to the archived protocol. The build needs the full git history (the release tag and the lock commit).
+- `dist/supplementary.zip`: built by `scripts/build_tmlr_supplement.py`; not tracked. The build is deterministic. It packs files from the `paper-v1.1` release tree, so code shared with the later follow-up (`repohandoff/prompts.py`, `repohandoff/receiver.py`) is packed as the paper ran it. `HYPOTHESES.md` and `CLAIMS-LEDGER.md` come from the working tree, so the archive carries the disclosure dated 2027-01-01. It also adds `lock/`: an anonymized copy of the locked protocol, an inventory of the lock commit's tree with content hashes and no commit identifiers, and the diff from the locked to the archived protocol. The build needs the full git history (the release tag and the lock commit).
 
 ## Build and check
 
@@ -38,7 +38,8 @@ No experiment, result or claim was added. The corrections in `CLAIMS-LEDGER.md` 
   - Experiment B item 4, the full post hoc arm and Table 9: to Appendix E. The body keeps two sentences of the `paper-v1.1` abstract and two of the original item, verbatim.
   - Figure 3 (Part 2 outcomes by model): to Appendix F.
 - **Added.** Appendix G, a summary of the principal uses of language models (DRAFT). It cites the review records and, where those do not support an attribution, the pull-request delivery records, and lists drafting and delivery stamps separately.
-- **Length.** Main text runs from page 1 to page 12 (references begin on page 12); 21 pages in total. The abstract fits on page 1.
+- **Disclosure after review (2027-01-01).** Appendix D discloses the retry-exhaustion fallback in `repohandoff/backends.py`: a placeholder reply instead of an error, added during confirmatory collection. It gives the fallback's possible effect (at most the 8 receiver parse-error records and the 32 unfinished Ollama worker runs already counted), the appended final-attempt instruction and the post-run `sandbox.py` change. The same disclosure is a dated entry in `HYPOTHESES.md` section 4 and section 10 of `CLAIMS-LEDGER.md`; the public `paper-v1.1` manuscript is not revised.
+- **Length.** Main text runs from page 1 to page 12 (references begin on page 12); 22 pages in total. The abstract fits on page 1.
 
 ## Open decisions for the author
 

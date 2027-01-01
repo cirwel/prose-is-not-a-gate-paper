@@ -8,9 +8,9 @@ Checks any combination of:
   --zip FILE   supplementary archive: every member, including members of nested
                .tar.gz archives and the streams of embedded PDF figures
 
-Exit status 1 if an identifying string is found. Warnings (searchable pointers that
-are kept on purpose, such as the protocol's working title) are printed but do not
-fail. With --final, draft markers left in the PDF or source also fail.
+Exit status 1 if an identifying string is found, including searchable provenance
+identifiers (the protocol's working title, release tags, commit hashes, session IDs).
+Warnings (other UUIDs) are printed for review but do not fail. With --final, draft markers left in the PDF or source also fail.
 
 This file and tests/test_tmlr_package.py necessarily contain the strings they look
 for; scripts/build_tmlr_supplement.py keeps both out of the archive.
@@ -45,6 +45,14 @@ IDENTIFYING: tuple[tuple[str, str], ...] = (
     ("self-description", r"independent researcher"),
     ("GitHub link", r"github\.com/"),
     ("email address", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"),
+    # Searchable provenance identifiers: they lead to the public repository or preprint.
+    ("protocol working title", r"prose is not a gate"),
+    ("earlier title subtitle", r"duty narrowing, verification notices, and programmatic crux gates"),
+    ("public release tag", r"paper-v1\.[01]"),
+    ("lock commit hash", r"f7ec48c"),
+    ("revision commit hash", r"ddc2df0"),
+    ("execution branch", r"confirmatory-and-paper-1117"),
+    ("review session or consultation ID", r"01a1ea8b-c9d1|d2e9d95b-f160|f912a8c6-5c02"),
 )
 
 # Matches of the patterns above that are not about the author.
@@ -57,11 +65,9 @@ ALLOWED_CONTEXT: tuple[tuple[str, str], ...] = (
     ("pytest decorator in a string literal", r"\\n@pytest(?:\.[A-Za-z_]+)+"),
 )
 
-# Kept on purpose; reported so the operator can decide.
+# Reported for the operator to judge; not failures.
 WARN: tuple[tuple[str, str], ...] = (
-    ("protocol working title", r"prose is not a gate"),
-    ("public release tag", r"paper-v1\.[01]"),
-    ("lock commit hash", r"f7ec48c"),
+    ("other UUID", r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"),
 )
 
 DRAFT_MARKERS: tuple[tuple[str, str], ...] = (
@@ -193,6 +199,7 @@ def main() -> int:
     ap.add_argument("--zip", type=Path, action="append", default=[])
     ap.add_argument("--final", action="store_true", help="also fail on [DRAFT / [AUTHOR: markers")
     ap.add_argument("--show-allowed", action="store_true")
+    ap.add_argument("--show-warnings", action="store_true", help="list every warning line instead of a count")
     args = ap.parse_args()
     if not (args.tex or args.pdf or args.zip):
         ap.error("give at least one of --tex, --pdf, --zip")
@@ -211,8 +218,11 @@ def main() -> int:
         print(f"zip:{z}: scanned {n} files (nested archives expanded)")
         failures += f; warnings += w; allowed += a
 
-    for line in sorted(set(warnings)):
-        print(f"WARN {line}")
+    if args.show_warnings:
+        for line in sorted(set(warnings)):
+            print(f"WARN {line}")
+    else:
+        print(f"WARN lines (other UUIDs, not failures): {len(set(warnings))}; --show-warnings lists them")
     if args.show_allowed:
         for line in sorted(set(allowed)):
             print(f"ALLOWED {line}")

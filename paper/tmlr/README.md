@@ -17,31 +17,31 @@ cd paper/tmlr
 pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex
 cd ../..
 python3 scripts/check_tmlr_anonymity.py --tex paper/tmlr/main.tex --pdf paper/tmlr/main.pdf
-python3 scripts/build_tmlr_supplement.py            # writes and scans paper/tmlr/dist/supplementary.zip
-python3 scripts/build_tmlr_supplement.py --no-followup   # if Appendix H is dropped (\followupfalse)
+python3 scripts/build_tmlr_supplement.py      # writes and scans paper/tmlr/dist/supplementary.zip
 # before uploading, after finalizing the footnote and Appendix G:
 python3 scripts/check_tmlr_anonymity.py --final --pdf paper/tmlr/main.pdf --zip paper/tmlr/dist/supplementary.zip
 ```
 
-The checker scans the rendered text, the PDF metadata and every decompressible PDF stream, and every file in the ZIP including the nested trial archive. It reports the protocol's working title, release tags and the lock commit hash as warnings, not failures (see open decisions).
+The checker scans the rendered text, the PDF metadata and every decompressible PDF stream, and every file in the ZIP, including nested archives. It fails on author identity and on searchable provenance identifiers: the protocol's working title, release tags, commit hashes, the execution branch name, and review-session and consultation IDs. Any other UUID is reported as a warning.
+
+The submission covers only the pre-registered study. The later scope/merge follow-up is left out of both the PDF (`\followupfalse`) and the ZIP. `\followuptrue` together with `build_tmlr_supplement.py --with-followup` restores its pointer appendix and files.
 
 ## Relation to `paper-v1.1`
 
 No experiment, result or claim was added. The corrections in `CLAIMS-LEDGER.md` sections 6 to 9 are all in `paper-v1.1` and carry over unchanged.
 
-- **Format.** TMLR style (10 pt, author-year citations, table captions above tables). The abstract, five paragraphs in `paper-v1.1`, is one paragraph because the template requires it; its wording is unchanged.
-- **Anonymization.** The author block, PDF author metadata, repository URL, Zenodo DOI and release tags are removed. Three references to "the repository" now say "the supplementary archive". Section 8 is now "Reproducibility". The AI-use sentence of `paper-v1.1` Section 8 is replaced by the first-page footnote and Appendix G.
-- **Moved to appendices** (text moved verbatim; the body keeps a short summary built from sentences already in `paper-v1.1`):
-  - Section 3.2, second paragraph (retry changes, reuse of 396 Experiment A records, spend reconciliation, parse-error scoring) goes to Appendix D. The lock statement and a summary stay in the body.
-  - Experiment A item 3, the breakdown of holds on clean-labelled patches by audit group and model, goes to Appendix C.
-  - Experiment B item 4, the full post hoc arm paragraph and Table 9, goes to Appendix E. The body keeps the abstract's account of the arm.
-  - Part 2: the classifier and exit-code detail of item 1, the full text of items 2 to 4, and Figure 3 go to Appendix F.
-- **Added.** Appendix G, the record of language-model assistance (DRAFT), and Appendix H, a pointer to the later scope/merge follow-up with no results (toggle `\followupfalse` in `main.tex`).
-- **Length.** Main text runs from page 1 to page 12 (references begin on page 12); 22 pages in total.
+- **Format.** TMLR style (10 pt, author-year citations, table captions above tables).
+- **Abstract.** Shortened from about 750 words to 294. It keeps the central contrast, the main limitations and the practical implication, using only claims and numbers from `paper-v1.1`; the final sentence is the heading of Section 7.2, item 1.
+- **Anonymization.** The author block, PDF author metadata, repository URL, Zenodo DOI and release tags are removed. Two references to "the repository" now say "the supplementary archive". The working title and the lock commit hash are withheld; the text says so in the introduction, Section 3.2 and Section 8. Section 8 is now "Reproducibility". The AI-use sentence of `paper-v1.1` Section 8 is replaced by the first-page footnote and Appendix G.
+- **Moved to appendices.** Text moved verbatim. Where the body keeps a summary, it uses `paper-v1.1` sentences verbatim or a cross-reference that makes no claim.
+  - Section 3.2, second paragraph (retry changes, records copied from Experiment A, spend, parse-error scoring): to Appendix D. The body keeps the lock statement and a cross-reference.
+  - Experiment B item 4, the full post hoc arm and Table 9: to Appendix E. The body keeps two sentences of the `paper-v1.1` abstract and two of the original item, verbatim.
+  - Figure 3 (Part 2 outcomes by model): to Appendix F.
+- **Added.** Appendix G, a summary of the principal uses of language models (DRAFT). It cites the review records and, where those do not support an attribution, the pull-request delivery records, and lists drafting and delivery stamps separately.
+- **Length.** Main text runs from page 1 to page 12 (references begin on page 12); 21 pages in total. The abstract fits on page 1.
 
 ## Open decisions for the author
 
 1. Title: kept as in `paper-v1.1`, which is public under the same title. TMLR allows preprints, but the title lets reviewers find the named version.
 2. The first-page footnote and Appendix G: factual wording drafted from the repository's records, with a placeholder for the author's own role. TMLR's FAQ expects the ideas, claims and results to be human-sourced.
-3. Appendix H and the follow-up material in the ZIP: included by default.
-4. Smaller points: first-person singular "I"; the working title *Prose Is Not a Gate* and the lock commit hash, kept for traceability; the review record and claims ledger in the ZIP, redacted.
+3. Smaller points: first-person singular "I"; the review record and claims ledger in the ZIP, redacted.

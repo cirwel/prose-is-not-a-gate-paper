@@ -40,6 +40,17 @@ def test_scanner_catches_the_public_author_block():
             "GitHub link", "email address", "self-description", "project repository slug"} <= names
 
 
+def test_scanner_rejects_searchable_provenance_identifiers():
+    failures, _, _ = anon.scan_text(
+        "Prose Is Not a Gate, locked at f7ec48c, revised at ddc2df0, release paper-v1.1, "
+        "session 01a1ea8b-c9d1-7640-b71d-501dd6dc953c",
+        "probe",
+    )
+    names = {line.split(": ")[1] for line in failures}
+    assert {"protocol working title", "lock commit hash", "revision commit hash", "public release tag",
+            "review session or consultation ID"} <= names
+
+
 def test_scanner_allows_cited_author_and_reserved_domains():
     text = "Yangjun Ruan, Honghua Dong, Andrew Wang. https://github.com/a2aproject/A2A user@example.org"
     failures, _, allowed = anon.scan_text(text, "probe")
@@ -61,6 +72,12 @@ def test_redactions_still_match_their_sources():
 
 
 @pytest.mark.skipif(not _in_git_checkout(), reason="needs the git checkout")
+def test_every_neutral_label_rule_matches_the_packed_documents():
+    members = [(p, (ROOT / p).read_bytes()) for p in build.select(build.tracked_files(), followup=False)]
+    build.neutralize(members)  # raises SystemExit if a rule matches nothing
+
+
+@pytest.mark.skipif(not _in_git_checkout(), reason="needs the git checkout")
 def test_selection_leaves_out_manuscript_metadata_and_tools():
     chosen = set(build.select(build.tracked_files(), followup=True))
     assert not any(p.startswith("paper/") for p in chosen)
@@ -75,14 +92,16 @@ def test_selection_leaves_out_manuscript_metadata_and_tools():
 def test_built_archive_is_anonymous_and_within_limit(tmp_path):
     out = tmp_path / "supplementary.zip"
     subprocess.run([sys.executable, str(ROOT / "scripts/build_tmlr_supplement.py"), "--out", str(out)],
-                   check=True, capture_output=True)
+                   check=True, capture_output=True)  # default: the submission, without the follow-up
     assert out.stat().st_size < build.ZIP_LIMIT_BYTES
     failures, _, _, scanned = anon.scan_zip(out)
     assert failures == [] and scanned > 6000
     with zipfile.ZipFile(out) as zf:
         names = set(zf.namelist())
-    assert "supplementary/README.md" in names
+        readme = zf.read("supplementary/README.md").decode("utf-8")
     assert "supplementary/scripts/check_tmlr_anonymity.py" not in names
+    assert not any("scope_merge" in n or "factorial" in n for n in names)
+    assert "follow-up" not in readme.lower()
 
 
 @pytest.mark.skipif(not PDF.is_file() or shutil.which("pdftotext") is None, reason="needs the built PDF and pdftotext")

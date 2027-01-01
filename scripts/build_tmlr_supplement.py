@@ -11,8 +11,8 @@ finished archive is scanned with scripts/check_tmlr_anonymity.py and must pass.
 The ZIP is deterministic (sorted members, fixed timestamps and modes), so its
 SHA-256 identifies the content.
 
-  python3 scripts/build_tmlr_supplement.py                 # with the follow-up study
-  python3 scripts/build_tmlr_supplement.py --no-followup   # paper material only
+  python3 scripts/build_tmlr_supplement.py                   # the submission: paper material only
+  python3 scripts/build_tmlr_supplement.py --with-followup   # also the later scope/merge follow-up
 """
 
 from __future__ import annotations
@@ -87,7 +87,10 @@ REDACTIONS: dict[str, list[tuple[str, str, int]]] = {
          f"an Anthropic model (thorough effort) via a cross-model consultation tool (tool name {WITHHELD})", 2),
         ("`d2e9d95b-f160-40db-b03e-d7ff3f421e87`", WITHHELD, 1),
         ("`f912a8c6-5c02-4948-b9d4-5bf87dc695aa`", WITHHELD, 1),
+        ("session `01a1ea8b-c9d1-7640-b71d-501dd6dc953c`", f"session ID {WITHHELD}", 1),
         ("deployment (`cirwel/fleet-ops`)", f"deployment (repository name {WITHHELD})", 1),
+        ("Updated manuscript title to foreground duty narrowing, verification notices, and programmatic crux gates accurately",
+         "Updated the manuscript title (wording withheld for double-blind review)", 1),
     ],
     "docs/DESIGN-CRITIQUE.md": [
         ('`unitares-governance:consult(purpose="critique", privacy="cloud_allowed", host_id="claude:host-adapter")`',
@@ -95,6 +98,26 @@ REDACTIONS: dict[str, list[tuple[str, str, int]]] = {
         ("`d2e9d95b-f160-40db-b03e-d7ff3f421e87`", WITHHELD, 1),
     ],
 }
+
+# Searchable provenance identifiers, replaced with neutral labels in every packed
+# text file: the protocol's working titles, commit identifiers, release tags and the
+# execution branch. No code, test or analysis reads them. Applied in order; each
+# rule must match somewhere in the archive.
+WORKING_TITLE = "[working title withheld for double-blind review]"
+NEUTRAL_LABELS: list[tuple[str, str]] = [
+    ("Prose Is Not a Gate: How Provenance Badges, Check Notices, and Disagreement Briefs "
+     "Miscalibrate Multi-Agent Software Handoffs", WORKING_TITLE),
+    ("Prose Is Not a Gate: Duty Narrowing, Verification Notices, and Programmatic Crux Gates "
+     "in Multi-Agent Software Handoffs", WORKING_TITLE),
+    ("Prose Is Not a Gate", "[working title]"),
+    ("f7ec48cde6c7ddcf99c52f4fe0625e7ff25525c9", "[lock commit]"),
+    ("f7ec48c", "[lock commit]"),
+    ("ddc2df0", "[revision commit]"),
+    ("`paper-v1.0`", "manuscript version 1.0"),
+    ("`paper-v1.1`", "manuscript version 1.1"),
+    ("`gemini/confirmatory-and-paper-1117`", "[execution branch]"),
+]
+NEUTRAL_SUFFIXES = {".md", ".txt", ".json"}
 
 # CLAIMS-LEDGER.md section 4 describes incidents in the author's private deployment.
 # It was removed from the manuscript in the second revision (ledger section 7) and
@@ -143,6 +166,23 @@ def redact(path: str, data: bytes) -> bytes:
     return data
 
 
+def neutralize(members: list[tuple[str, bytes]]) -> list[tuple[str, bytes]]:
+    hits = {old: 0 for old, _ in NEUTRAL_LABELS}
+    out = []
+    for path, data in members:
+        if Path(path).suffix in NEUTRAL_SUFFIXES:
+            text = data.decode("utf-8")
+            for old, new in NEUTRAL_LABELS:
+                hits[old] += text.count(old)
+                text = text.replace(old, new)
+            data = text.encode("utf-8")
+        out.append((path, data))
+    missing = [old for old, n in hits.items() if n == 0]
+    if missing:
+        raise SystemExit(f"neutral-label rules matched nothing (sources changed?): {missing}")
+    return out
+
+
 def readme(followup: bool) -> bytes:
     text = README_TEMPLATE.read_text(encoding="utf-8")
     begin, end = "<!-- FOLLOWUP:BEGIN -->", "<!-- FOLLOWUP:END -->"
@@ -172,15 +212,16 @@ def write_zip(out: Path, members: list[tuple[str, bytes]]) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--no-followup", action="store_true", help="leave out the later scope/merge follow-up study")
+    ap.add_argument("--with-followup", action="store_true",
+                    help="also pack the later scope/merge follow-up study (not part of the submission)")
     args = ap.parse_args()
-    followup = not args.no_followup
+    followup = args.with_followup
 
     paths = select(tracked_files(), followup)
     for required in [*REDACTIONS, "CLAIMS-LEDGER.md"]:
         if required not in paths:
             raise SystemExit(f"expected {required} in the archive")
-    members = [(p, redact(p, (ROOT / p).read_bytes())) for p in paths]
+    members = neutralize([(p, redact(p, (ROOT / p).read_bytes())) for p in paths])
     members.append(("README.md", readme(followup)))
     write_zip(args.out, members)
 

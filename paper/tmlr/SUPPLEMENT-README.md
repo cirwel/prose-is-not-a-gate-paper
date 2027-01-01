@@ -4,7 +4,7 @@ This archive supports the submission *What the Reviewer Is Told to Check: Instru
 
 ## Contents
 
-- `HYPOTHESES.md`: the pre-registration protocol, locked before any confirmatory task ran (working title *Prose Is Not a Gate*), with its post-lock engineering log.
+- `HYPOTHESES.md`: the pre-registration protocol, locked before any confirmatory task ran, with its post-lock engineering log.
 - `repohandoff/`: the benchmark package (task bank with the 40 micro-repositories, sandbox, vouchers, receiver, briefs, worker, prompts, backends, sweep driver, analysis).
 - `runs/confirmatory/`: the 6,012 raw JSON records (`exp_a`, `exp_b`, `exp_c/stage1..3`, `part2`). `runs/exploratory/exp_b_attention/`: the post hoc Experiment B arm (486 records), outside the confirmatory set.
 - `results/`: generated tables (`tables.md`), summary (`summary.json`), cost summary, recount output, clean-label sensitivity tables, post hoc arm table.
@@ -15,7 +15,7 @@ This archive supports the submission *What the Reviewer Is Told to Check: Instru
 - `CLAIMS-LEDGER.md`: each claim mapped to the artifact that supports it, with the dated corrections.
 - `docs/REVIEWS.md`, `docs/reviews/`, `docs/DESIGN-CRITIQUE.md`: the record of outside reviews and what was done about each finding.
 <!-- FOLLOWUP:BEGIN -->
-- Later follow-up study, not part of the paper's claims (paper, last appendix): `docs/SCOPE-MERGE-FACTORIAL.md`, `results/scope_merge_factorial.{md,json}`, `results/scope_merge_factorial_trials.tar.gz`, `scripts/{run,analyze}_scope_merge_factorial.py`, `repohandoff/factorial*.py`, `tests/test_scope_merge_factorial.py`.
+- Later follow-up study, not part of the paper: `docs/SCOPE-MERGE-FACTORIAL.md`, `results/scope_merge_factorial.{md,json}`, `results/scope_merge_factorial_trials.tar.gz`, `scripts/{run,analyze}_scope_merge_factorial.py`, `repohandoff/factorial*.py`, `tests/test_scope_merge_factorial.py`.
 <!-- FOLLOWUP:END -->
 
 ## Setup
@@ -36,8 +36,9 @@ python3 -m pytest -q tests/test_repohandoff.py
 
 # 2. Recompute every table from the raw records into check/. The output matches
 #    results/tables.md and results/summary.json except the cumulative OpenAI
-#    usage-log figure ($13.6480), which needs the usage log; that log is not
-#    archived (paper, Appendix D), so the recomputed value is $0.0000.
+#    usage log: its total ($13.6480) becomes $0.0000 and its per-model breakdown
+#    (accounting.cost_summary.cumulative_by_model) comes out empty, because the
+#    usage log is not archived. See the note on spend below.
 mkdir -p check
 python3 -m repohandoff.analyze runs/confirmatory \
   --out-md check/tables.md --out-json check/summary.json --cost-out check/cost_summary.json
@@ -55,6 +56,8 @@ python3 scripts/clean_label_sensitivity.py
 # 6. Post hoc Experiment B arm
 python3 scripts/analyze_exploratory_attention_arm.py
 ```
+
+**Spend.** The cost estimates stored in the 5,616 unique records sum to $11.36 ($12.21 with the 396 copied records counted twice). The cumulative OpenAI usage log showed $13.65, so $2.29 is unreconciled (paper, Appendix D; `CLAIMS-LEDGER.md` section 6). The earlier attribution of $1.43 of that total to pre-lock calibration (`CLAIMS-LEDGER.md` sections 1 and 3) is superseded by section 6.
 
 Where each table and figure comes from:
 
@@ -106,9 +109,10 @@ The files are the authors' versions except for these redactions, which change no
 - `repohandoff/task_bank/part2_etl_retry_sanitizer.py`: an `https://` host in one hidden oracle test was replaced with `https://example.org` (the test checks only that an `https` URL is accepted; receivers and workers never see hidden oracles, and no archived record contains the original host).
 - `LICENSE`: the copyright holder's name is withheld.
 - `CLAIMS-LEDGER.md` section 4: five incidents from a private deployment, removed from the manuscript in the second revision, are withheld.
-- `docs/REVIEWS.md`, `docs/DESIGN-CRITIQUE.md`: the name of the consultation tool, its host identifier, the consultation IDs and the name of a private repository are withheld.
+- `docs/REVIEWS.md`, `docs/DESIGN-CRITIQUE.md`: the name of the consultation tool, its host identifier, the consultation and review-session IDs and the name of a private repository are withheld.
+- All text files: searchable provenance identifiers are replaced with neutral labels: the protocol's working title (`[working title]`), commit identifiers (`[lock commit]`, `[revision commit]`), release tags (`manuscript version 1.0`, `manuscript version 1.1`) and the execution branch name. No code, test or analysis reads them.
 
-Not included: the manuscript sources, the repository's release metadata and its version history (the lock commit `f7ec48c` cited in the paper is in that history).
+Not included: the manuscript sources, the repository's release metadata and its version history, which holds the commit that locked `HYPOTHESES.md`.
 
 ## License
 

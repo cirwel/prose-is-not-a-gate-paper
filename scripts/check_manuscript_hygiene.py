@@ -18,9 +18,13 @@ BANNED_SUBSTRINGS = (
 )
 
 
+TEX_SOURCES = {Path("paper/main.tex"), Path("paper/tmlr/main.tex")}
+
+
 def main() -> int:
     targets = [
         Path("paper/main.tex"),
+        Path("paper/tmlr/main.tex"),
         Path("paper/references.bib"),
         Path("README.md"),
         Path("CLAIMS-LEDGER.md"),
@@ -36,16 +40,16 @@ def main() -> int:
         for lineno, line in enumerate(lines, 1):
             if "\u2014" in line:
                 violations.append(f"{path}:{lineno}: unicode em-dash found")
-            if path == Path("paper/main.tex") and "---" in line:
+            if path in TEX_SOURCES and "---" in line:
                 violations.append(f"{path}:{lineno}: LaTeX em-dash '---' found")
             low = line.lower()
             for term in BANNED_SUBSTRINGS:
                 if term.lower() in low:
                     violations.append(f"{path}:{lineno}: banned/sensitive substring {term!r}")
             # Flag raw double-hyphen used as prose dash (whitespace--whitespace) in prose
-            if path == Path("paper/main.tex") and not line.lstrip().startswith("%") and re.search(r"\s--\s", line):
+            if path in TEX_SOURCES and not line.lstrip().startswith("%") and re.search(r"\s--\s", line):
                 violations.append(f"{path}:{lineno}: spaced double-hyphen dash ' -- ' in prose")
-            if path != Path("paper/references.bib") and path != Path("paper/main.tex"):
+            if path != Path("paper/references.bib") and path not in TEX_SOURCES:
                 if re.search(r"\s--\s", line) and "|" not in line and not line.strip().startswith("#"):
                     # allow CLI flags like `--out` and git `unitares-github -- git ...` only inside backticks
                     stripped_code = re.sub(r"`[^`]*`", "", line)
